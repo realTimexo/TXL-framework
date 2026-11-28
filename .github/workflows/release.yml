@@ -57,6 +57,10 @@ jobs:
         if: ${{ !contains(github.ref_name, '-') }}
         shell: pwsh
         run: Copy-Item Installer/install.ps1 artifacts/install-txl-${{ github.ref_name }}.ps1
+      - name: Stage Windows batch installer
+        if: ${{ !contains(github.ref_name, '-') }}
+        shell: pwsh
+        run: Copy-Item Installer/TXLInstaller.bat artifacts/TXLInstaller-${{ github.ref_name }}.bat
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -67,3 +71,4 @@ jobs:
             artifacts/*.vsix
             artifacts/*.zip
             artifacts/*.ps1
+            artifacts/*.bat
