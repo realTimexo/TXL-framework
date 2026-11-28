@@ -2,6 +2,7 @@
 // TXL runtime engine: async routines, tasks, workers and sockets.
 // This single source of truth is compiled into the `txl` CLI (so it can be unit-tested on any OS)
 // and embedded into every generated application. It has no WPF dependency.
+using System.IO;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
