@@ -13,6 +13,10 @@ if (-not $hasSdk9) {
     $bootstrap = Join-Path $env:TEMP 'dotnet-install-txl.ps1'
     Invoke-WebRequest -Uri 'https://dot.net/v1/dotnet-install.ps1' -OutFile $bootstrap
     & $bootstrap -Channel '9.0' -InstallDir $installRoot -Architecture 'x64' -NoPath
+    # Remember that TXL put this SDK here, so 'txl --uninstall --remove-sdk' may remove it again (and never touches an SDK you installed yourself).
+    $txlHome = Join-Path $env:USERPROFILE '.txl'
+    New-Item -ItemType Directory -Force -Path $txlHome | Out-Null
+    Set-Content -LiteralPath (Join-Path $txlHome 'dotnet-installed-by-txl') -Value $installRoot -Encoding ASCII
     $sdkList = & (Join-Path $installRoot 'dotnet.exe') --list-sdks 2>$null
     if (-not ($sdkList | Where-Object { $_ -match '^9\.' })) { throw 'The .NET 9 SDK installer did not install a usable SDK.' }
 }
@@ -87,4 +91,5 @@ try {
 Write-Host "TXL $version is installed for the current Windows user in '$selectedToolRoot'." -ForegroundColor Green
 Write-Host 'Open a new terminal, change to a TXL project folder, then run: txl --build'
 Write-Host 'Update later with: txl --update'
+Write-Host 'Remove everything again with: txl --uninstall'
 Write-Host 'Other commands: txl --check, txl --version, and txl --help'

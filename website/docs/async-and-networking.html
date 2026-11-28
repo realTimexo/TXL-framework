@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TXL Async, Workers and Sockets | Language Guide</title>
+<meta name="description" content="Complete reference for TXL 0.10 async routines, await, start, awaitAll, awaitAny, cancel, timeout, parallel, try/catch/finally, onerror, background workers, and TCP/UDP sockets with limits and safety rules.">
+<meta name="keywords" content="TXL async await, TXL worker, TXL TCP, TXL UDP, TXL socket, TXL try catch finally, TXL onerror, TXL timeout, TXL parallel">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://txl.wuaze.com/docs/async-and-networking.html">
+<link rel="icon" type="image/png" href="/assets/txl-logo.png">
+<link rel="stylesheet" href="/assets/site.css">
+<script defer src="/assets/site.js"></script>
+<meta property="og:type" content="article">
+<meta property="og:title" content="TXL Async, Workers and Sockets">
+<meta property="og:description" content="A reference for TXL 0.10 async routines, background workers, TCP and UDP sockets, error handling and limits.">
+<meta property="og:url" content="https://txl.wuaze.com/docs/async-and-networking.html">
+<meta property="og:site_name" content="TXL">
+<meta property="og:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TXL: a small language for building native Windows apps.">
+<meta property="og:image:type" content="image/png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TXL Async, Workers and Sockets">
+<meta name="twitter:description" content="A reference for TXL 0.10 async routines, background workers, TCP and UDP sockets, error handling and limits.">
+<meta name="twitter:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"TechArticle","headline":"TXL Async, Workers and Sockets","description":"Reference for TXL async routines, await, workers, TCP and UDP sockets, error handling, cancellation and limits.","url":"https://txl.wuaze.com/docs/async-and-networking.html","mainEntityOfPage":"https://txl.wuaze.com/docs/async-and-networking.html","inLanguage":"en","author":{"@type":"Organization","name":"TXL / Timexo","url":"https://txl.wuaze.com/"},"publisher":{"@type":"Organization","name":"TXL / Timexo","url":"https://txl.wuaze.com/"}}</script>
+</head>
+<body>
+<header class="site-header"><div class="wrap nav-row"><a class="brand" href="/" aria-label="TXL home"><img src="/assets/txl-logo.png" alt="" width="37" height="37"><span>TXL<small>Timexo Language</small></span></a><button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button><nav class="nav-links" id="primary-nav" data-nav aria-label="Primary navigation"><a href="/docs/" aria-current="page">Language</a><a href="/features.html">What it does</a><a href="/getting-started.html">Get started</a><a href="/blogs/">Journal</a><a class="nav-cta" href="https://github.com/realTimexo/TXL-framework">View source</a></nav></div></header>
+<main class="wrap">
+<section class="page-hero">
+<div class="eyebrow">Language guide / Async and networking</div>
+<h1>Routines, workers, and sockets.</h1>
+<p>Since TXL 0.10, an app can wait for slow work, run several jobs at once, keep a background worker alive and talk over TCP or UDP, all without freezing the window. This page is the complete reference for those features and the rules that keep them safe.</p>
+</section>
+<div class="content-layout">
+<nav class="toc" aria-label="On this page">
+<a href="#model">How it works</a>
+<a href="#routines">Async routines</a>
+<a href="#tasks">await, start, cancel</a>
+<a href="#flow">Control flow</a>
+<a href="#errors">Error handling</a>
+<a href="#cancellation">Cancellation</a>
+<a href="#workers">Workers</a>
+<a href="#tcp">TCP</a>
+<a href="#udp">UDP</a>
+<a href="#io">Database and files</a>
+<a href="#limits">Limits and safety</a>
+<a href="#example">Full example</a>
+</nav>
+<article class="prose">
+
+<h2 id="model">How it works</h2>
+<p>A normal action such as <code>set</code> or <code>alert</code> finishes immediately. Anything that has to wait, like a network read or a pause, needs an <strong>async routine</strong>. A routine is a named block of statements. When it reaches a statement that waits, the UI thread is released, so buttons keep responding, and the routine resumes later. Several routines, workers and socket handlers can be in flight at the same time.</p>
+<p>Actions attached to one click run in order, and each waits for the previous one to finish before the next starts, so <code>action = begin()</code> followed by <code>action = show()</code> behaves the way it reads. Routines are checked at compile time: an unknown routine name, a wrong handler reference or a misspelled action is a build error with a file and line number.</p>
+<div class="callout"><strong>Compatibility.</strong> Everything on this page is new in 0.10. Older programs keep working; synchronous actions like <code>fileRead</code> are simply non-blocking when used inside a routine.</div>
+
+<h2 id="routines">Async routines</h2>
+<p>Declare a routine at the top level with <code>async = name(params) (</code> and close it with <code>)</code>. Parameters are unique identifiers separated by commas. The call must pass exactly that many arguments. A routine can finish with <code>return = value</code>, and the caller receives that text.</p>
+<pre><code>state = status:Idle
+
+async = greet(name) (
+  delay = 500
+  return = Hello, ${name}!
+)
+
+async = run() (
+  set = status,Working...
+  await = greet(Ada) into message
+  set = status,${message}
+)
+
+button = Run it
+action = run()</code></pre>
+<ul>
+<li><strong>Calling.</strong> Use <code>action = run()</code> after a button, call it by name inside another routine, or use <code>run = name,arg1,arg2</code>.</li>
+<li><strong>Names.</strong> A routine may not reuse a built-in action name and must be defined only once.</li>
+<li><strong>Interpolation.</strong> <code>${name}</code> inserts a local variable or a state value at the moment the statement runs.</li>
+<li><strong>Locals.</strong> Parameters and <code>let = name,value</code> create locals that are private to one call. Concurrent calls of the same routine do not see each other's locals. Targets of <code>into</code>, <code>catch</code> and output arguments resolve to an existing local first, then an existing state key, and otherwise a new local is created.</li>
+<li><strong>Depth guard.</strong> Nested routine calls are limited to a depth of 200. Deeper recursion stops with an error instead of crashing the app.</li>
+</ul>
+<pre><code>async = total(items) (
+  let = sum,0
+  for = n in [1,2,3,4] (
+    if = ${n} == 3 (
+      continue
+    )
+    math = add,${sum},${n},sum
+  )
+  return = ${sum}
+)</code></pre>
+
+<h2 id="tasks">await, start, awaitAll, awaitAny, cancel</h2>
+<div class="feature-list">
+<div class="feature-row"><strong>await = routine(args) into var</strong><span>Calls a routine, waits for it, and puts its returned text into <code>var</code>. Without <code>into</code> the result is ignored. An error inside the routine is raised at the <code>await</code> line, where <code>try</code> can catch it.</span></div>
+<div class="feature-row"><strong>start = routine(args) as handle</strong><span>Starts the routine on its own task and continues immediately. <code>handle</code> is a name for the task, for example <code>task-3</code>. Omit <code>as handle</code> for fire-and-forget; its failure then goes to <code>onerror</code>.</span></div>
+<div class="feature-row"><strong>await = handle into var</strong><span>Waits for a task you started and takes its returned text.</span></div>
+<div class="feature-row"><strong>awaitAll = h1,h2,...</strong><span>Waits until every task has finished. If any failed, the first failure is raised.</span></div>
+<div class="feature-row"><strong>awaitAny = h1,h2,...,winner</strong><span>Continues when the first task finishes and stores its handle in <code>winner</code>. The losers keep running unless you cancel them. If the first finisher failed, its error is raised.</span></div>
+<div class="feature-row"><strong>cancel = handle</strong><span>Requests cancellation. The task stops at its next waiting point and its <code>finally</code> blocks run.</span></div>
+<div class="feature-row"><strong>taskStatus = handle,var</strong><span>Stores <code>running</code>, <code>completed</code>, <code>failed</code>, <code>cancelled</code> or <code>unknown</code>.</span></div>
+<div class="feature-row"><strong>delay = ms</strong><span>Waits 0 to 86,400,000 milliseconds without blocking the window.</span></div>
+</div>
+<pre><code>async = fetchBoth() (
+  start = download(a.json) as first
+  start = download(b.json) as second
+  awaitAll = first,second
+  await = first into a
+  await = second into b
+  set = result,${a} / ${b}
+)
+
+async = race() (
+  start = mirror(one) as m1
+  start = mirror(two) as m2
+  awaitAny = m1,m2,winner
+  cancel = m1
+  cancel = m2
+  taskStatus = winner,state
+)</code></pre>
+<p>The runtime keeps up to 1,000 task records and discards the oldest finished ones beyond that, so fire-and-forget loops do not leak memory.</p>
+
+<h2 id="flow">Control flow</h2>
+<p>Routine bodies support <code>if = condition (</code> with an optional <code>) else (</code>, <code>while = condition (</code>, <code>repeat = N (</code> (clamped to 1,000,000, with <code>${index}</code>), <code>for = item in [a,b,c] (</code> (with <code>${item}</code> and <code>${index}</code>), <code>break</code>, <code>continue</code> and <code>return</code>. <code>break</code> and <code>continue</code> outside a loop are compile errors. Conditions compare text without case sensitivity, using <code>==</code> and <code>!=</code>. Every loop iteration yields to the scheduler, so a tight <code>while</code> cannot freeze the interface.</p>
+<pre><code>async = countdown() (
+  let = left,3
+  while = ${left} != 0 (
+    append = log,${left}...
+    math = subtract,${left},1,left
+    delay = 1000
+  )
+  for = word in [ready,set,go] (
+    if = ${word} == set (
+      continue
+    ) else (
+      append = log,${word}
+    )
+  )
+)</code></pre>
+
+<h2 id="errors">Error handling</h2>
+<p>An error is raised when an action fails, a routine calls <code>throw = message</code>, a time limit expires, or a connection is closed unexpectedly. It travels outward through the routine call chain until something handles it.</p>
+<h3>try, catch, finally</h3>
+<pre><code>async = load() (
+  try (
+    timeout = 3000 (
+      httpGet = https://api.example.org/data,payload
+      if = ${payload} == error (
+        throw = The server reported an error
+      )
+    )
+  ) catch = reason (
+    set = status,Failed: ${reason}
+  ) finally (
+    set = busy,false
+  )
+)</code></pre>
+<ul>
+<li><code>) catch = name (</code> stores the error message in <code>name</code> and runs the catch block. The catch part is optional.</li>
+<li><code>) finally (</code> runs after the body and after the catch block, whether they succeeded, failed, returned or were cancelled. Cleanup in <code>finally</code> is not interrupted by cancellation.</li>
+<li><code>catch</code> does not swallow cancellation. When the task was cancelled or the app is closing, the cancellation continues outward after <code>finally</code> has run.</li>
+<li>A <code>return</code> inside <code>finally</code> overrides the routine result.</li>
+</ul>
+<h3>timeout</h3>
+<p><code>timeout = ms (</code> runs a block with a time limit of 1 to 86,400,000 milliseconds. If the block is still waiting when the limit expires, it is cancelled and a timeout error <code>Operation timed out after N ms.</code> is raised at the block, so wrap it in <code>try</code> to recover. A timeout only interrupts things that can wait: network reads, <code>delay</code>, <code>await</code>. It cannot interrupt a statement that is computing.</p>
+<h3>parallel</h3>
+<pre><code>async = refresh() (
+  parallel (
+    httpGet = https://api.example.org/users,users
+    httpGet = https://api.example.org/orders,orders
+    await = warmCache()
+  )
+  set = status,All three finished
+)</code></pre>
+<p>Every statement directly inside <code>parallel (</code> starts at the same time, and the block ends when all of them end. If one fails, the others are cancelled and the original error, not the cancellation, is raised after they stop. Use <code>start</code> with <code>awaitAll</code> when you need handles or results.</p>
+<h3>onerror: the global safety net</h3>
+<p>Some failures have no caller to receive them: a fire-and-forget <code>start</code>, a worker, a socket handler. They are passed to the routine named by <code>onerror = name</code>. The handler may declare up to two parameters, the message and a source label such as <code>task riskyJob</code>, <code>worker clock</code> or <code>handler echo</code>. A project can have only one <code>onerror</code>, and the routine must exist. Only one report runs at a time, and if the handler itself fails, the error is shown as a normal dialog. Without <code>onerror</code>, uncaught errors are shown in a dialog too. Handler tasks that end only because the client hung up or the app is closing are not reported.</p>
+<pre><code>onerror = report
+
+async = report(message, source) (
+  append = log,[${source}] ${message} ·
+)
+
+# Nobody awaits this task, so a failure is sent to `report`.
+async = background() (
+  start = riskyJob()
+)</code></pre>
+
+<h2 id="cancellation">Cancellation</h2>
+<p>Cancellation in TXL is cooperative and flows downward. Cancelling a task cancels everything it started inside <code>await</code>, <code>timeout</code> or <code>parallel</code>. Closing the window cancels every task, worker and socket loop at once, and sockets are closed. A cancelled task stops at its next waiting point, runs its <code>finally</code> blocks, and then reports status <code>cancelled</code>.</p>
+<pre><code>async = longJob() (
+  try (
+    repeat = 1000 (
+      delay = 100
+    )
+  ) finally (
+    append = log,cleaned up ·
+  )
+)
+
+async = startAndStop() (
+  start = longJob() as job
+  delay = 2000
+  cancel = job
+  taskStatus = job,state
+)</code></pre>
+
+<h2 id="workers">Background workers</h2>
+<p>A worker is a named task with an inbox, meant to live as long as you need it. Workers run on the thread pool, not on the UI thread, so heavy loops do not freeze the window.</p>
+<div class="feature-list">
+<div class="feature-row"><strong>workerStart = name,routine(args)</strong><span>Runs a routine once as a worker. It ends when the routine returns, fails, or you stop it.</span></div>
+<div class="feature-row"><strong>workerEvery = name,ms,routine()</strong><span>Calls the routine repeatedly every <code>ms</code> milliseconds (10 to 86,400,000). Runs never overlap: a tick is skipped when the previous call is still running. An error in one run is reported through <code>onerror</code> and the schedule continues.</span></div>
+<div class="feature-row"><strong>workerPost = name,message</strong><span>Puts a text message in the worker's inbox. It fails if the worker is not running or its inbox is full (1,000 messages).</span></div>
+<div class="feature-row"><strong>workerReceive = var,timeoutMs,okVar</strong><span>Inside a worker routine, waits for the next message. With a timeout it stores <code>false</code> in <code>okVar</code> and an empty message when nothing arrived. Without a timeout it waits until a message or a stop. Outside a worker it is an error.</span></div>
+<div class="feature-row"><strong>workerStop = name</strong><span>Cancels the worker and closes its inbox.</span></div>
+<div class="feature-row"><strong>workerJoin = name,resultVar</strong><span>Waits for the worker to finish and optionally stores its returned text. Joining a worker you stopped returns normally.</span></div>
+<div class="feature-row"><strong>workerStatus = name,var</strong><span><code>running</code>, <code>completed</code>, <code>failed</code>, <code>cancelled</code> or <code>unknown</code>.</span></div>
+</div>
+<pre><code>async = tick() (
+  math = add,${ticks},1,ticks
+)
+
+async = consumer(label) (
+  while = true (
+    workerReceive = message,2000,gotOne
+    if = ${gotOne} == true (
+      append = log,${label} got ${message} ·
+    )
+  )
+)
+
+async = begin() (
+  workerEvery = clock,1000,tick()
+  workerStart = jobs,consumer(worker-A)
+  workerPost = jobs,first message
+  workerPost = jobs,second message
+)
+
+async = finish() (
+  workerStop = clock
+  workerStop = jobs
+  workerJoin = jobs
+  workerStatus = jobs,state
+)</code></pre>
+<p>A worker name can be reused only after the previous worker with that name has stopped. At most 64 workers exist at once; finished ones are discarded when the limit is reached. State updates from workers are safe: the state store is thread-safe and saves are debounced and written atomically.</p>
+
+<h2 id="tcp">TCP sockets</h2>
+<p>Each connection or listener has a name you choose. Names are shared by TCP and UDP, so one name cannot be used twice at the same time.</p>
+<h3>Client</h3>
+<div class="feature-list">
+<div class="feature-row"><strong>tcpConnect = c,host,port,timeoutMs</strong><span>Connects to a host name or IP address. The timeout defaults to 10,000 ms and accepts 1 to 120,000. A refused or timed-out connection raises an error you can catch.</span></div>
+<div class="feature-row"><strong>tcpSendLine = c,text</strong><span>Sends the text followed by a newline. <code>tcpSend</code> sends the text as it is.</span></div>
+<div class="feature-row"><strong>tcpReadLine = c,var,timeoutMs</strong><span>Reads one line (UTF-8) into <code>var</code>. A timeout of 0 or omitted waits indefinitely. <code>tcpReceive</code> reads whatever chunk arrives next instead of a line.</span></div>
+<div class="feature-row"><strong>tcpClose = c</strong><span>Closes the connection and frees its slot. Closing an unknown name is harmless.</span></div>
+<div class="feature-row"><strong>tcpStatus = id,var</strong><span><code>open</code>, <code>closed</code>, <code>listening</code> or <code>unknown</code>.</span></div>
+</div>
+<pre><code>async = askServer(text) (
+  let = answer,
+  tcpConnect = c,127.0.0.1,${serverPort},3000
+  try (
+    tcpSendLine = c,${text}
+    tcpReadLine = c,answer,3000
+  ) finally (
+    tcpClose = c
+  )
+  return = ${answer}
+)</code></pre>
+<p>If the peer closes the connection while you read, the read raises a connection-closed error and the connection is removed automatically.</p>
+<h3>Server</h3>
+<div class="feature-list">
+<div class="feature-row"><strong>tcpListen = server,port,handler,scope</strong><span>Starts listening. The handler and scope are optional. Port 0 chooses a free port. A handler routine takes up to two parameters, the connection name and the remote address, and runs once per connection in its own task. Connections are named <code>server-1</code>, <code>server-2</code> and so on.</span></div>
+<div class="feature-row"><strong>tcpPort = server,var</strong><span>Stores the actual port, useful after listening on port 0. Also works for UDP sockets.</span></div>
+<div class="feature-row"><strong>tcpAccept = server,conn,timeoutMs</strong><span>For a listener without a handler: waits for the next client and stores its connection name. Up to 64 pending connections are queued.</span></div>
+<div class="feature-row"><strong>tcpStop = server</strong><span>Stops listening. Connections that are already open stay open until closed.</span></div>
+</div>
+<pre><code># Handler form: one task per connection.
+async = echo(conn, remote) (
+  try (
+    while = true (
+      tcpReadLine = conn,line
+      tcpSendLine = conn,echo: ${line}
+    )
+  ) catch = ignored (
+  ) finally (
+    tcpClose = conn
+  )
+)
+async = serve() (
+  tcpListen = server,0,echo
+  tcpPort = server,serverPort
+)
+
+# Manual form: no handler, accept connections yourself.
+async = acceptOne() (
+  tcpListen = gate,5050
+  tcpAccept = gate,conn,10000
+  tcpReadLine = conn,hello,2000
+  tcpClose = conn
+  tcpStop = gate
+)
+
+# Reachable from other machines on the network: opt in with lan.
+async = serveLan() (
+  tcpListen = shared,9000,echo,lan
+)</code></pre>
+<h3>Scope: local or lan</h3>
+<p>The scope argument is either <code>local</code> or <code>lan</code>. The default is <code>local</code>: the listener binds to the loopback address and only programs on the same PC can connect. <code>lan</code> binds every network interface, so other machines can connect, and the Windows firewall may ask for permission. Choose <code>lan</code> only when you mean it, and validate every message you receive.</p>
+
+<h2 id="udp">UDP sockets</h2>
+<div class="feature-list">
+<div class="feature-row"><strong>udpBind = id,port,handler,scope</strong><span>Receives datagrams on a port (0 for any free port). With a handler routine of up to three parameters (id, text, from), each datagram starts one handler call. Without a handler, datagrams are queued, up to 256, dropping the oldest.</span></div>
+<div class="feature-row"><strong>udpSend = id,host,port,text</strong><span>Sends one datagram. A new <code>id</code> creates an unbound socket on first use. At most 65,507 bytes per datagram and IPv4 only.</span></div>
+<div class="feature-row"><strong>udpReceive = id,textVar,fromVar,timeoutMs</strong><span>Waits for a queued datagram. It cannot be used on a socket that has a handler.</span></div>
+<div class="feature-row"><strong>udpClose = id</strong><span>Closes the socket.</span></div>
+</div>
+<pre><code>async = onDatagram(id, text, from) (
+  append = log,udp from ${from}: ${text} ·
+)
+
+async = udpDemo() (
+  udpBind = listener,0,onDatagram
+  tcpPort = listener,port
+  udpSend = sender,127.0.0.1,${port},ping
+  delay = 200
+  udpClose = sender
+  udpClose = listener
+)
+
+# Without a handler, read datagrams yourself:
+async = pull() (
+  udpBind = inbox,4000
+  udpReceive = inbox,text,from,5000
+  udpClose = inbox
+)</code></pre>
+<p>UDP is unreliable by design: datagrams can be lost, duplicated or arrive out of order, even on a local network.</p>
+
+<h2 id="io">Database and file actions in routines</h2>
+<p>SQLite actions (<code>dbExecute</code>, <code>dbQuery</code>, <code>dbScalar</code>, <code>dbBegin</code>, <code>dbCommit</code>, <code>dbRollback</code>) and file actions (<code>fileRead</code>, <code>fileWrite</code>, <code>fileAppend</code>, <code>fileDelete</code>) are non-blocking, and they combine with <code>try</code>. Their safety rules are unchanged: bound named parameters, files and databases confined to the app data folder.</p>
+<pre><code>async = saveAll() (
+  try (
+    dbBegin = app.db
+    dbExecute = app.db,"INSERT INTO people(name) VALUES ($name)",name,userName
+    fileAppend = audit.log,saved ${userName}
+    dbCommit = app.db
+  ) catch = problem (
+    dbRollback = app.db
+    set = status,Rolled back: ${problem}
+  )
+)</code></pre>
+
+<h2 id="limits">Limits and safety</h2>
+<div class="feature-list">
+<div class="feature-row"><strong>Network scope</strong><span>Listeners bind to loopback unless you write <code>lan</code>. Nothing in TXL listens on a public interface by default.</span></div>
+<div class="feature-row"><strong>Handles</strong><span>At most 64 sockets (connections, listeners and UDP sockets together) and 64 workers; 1,000 tracked tasks.</span></div>
+<div class="feature-row"><strong>Message size</strong><span>One TCP line or message is at most 1 MiB. A UDP datagram is at most 65,507 bytes.</span></div>
+<div class="feature-row"><strong>Call depth</strong><span>Routine calls nest at most 200 levels deep.</span></div>
+<div class="feature-row"><strong>Inboxes and queues</strong><span>A worker inbox holds 1,000 messages, a handler-less TCP listener queues 64 connections, a UDP socket queues 256 datagrams.</span></div>
+<div class="feature-row"><strong>Time limits</strong><span><code>timeout</code>, <code>delay</code> and socket timeouts accept at most 24 hours (86,400,000 ms); <code>tcpConnect</code> at most 120 seconds.</span></div>
+<div class="feature-row"><strong>Shutdown</strong><span>Closing the window cancels all tasks and workers and closes every socket.</span></div>
+<div class="feature-row"><strong>Not provided</strong><span>TLS, IPv6 UDP, custom protocols beyond lines, chunks and datagrams, and hot reload. WPF behavior can only be fully validated on Windows.</span></div>
+</div>
+<div class="callout warning"><strong>Treat network data as untrusted.</strong> Text from a socket can contain anything. Do not feed it straight into file names, SQL text or <code>open</code> links. Pass it as bound SQL parameters and check it first with <code>if</code>.</div>
+
+<h2 id="example">A complete example</h2>
+<p>The repository's <a href="https://github.com/realTimexo/TXL-framework/tree/main/Examples/AsyncNetwork">AsyncNetwork example</a> combines everything above: a local echo server with a per-connection handler, a worker that updates a counter every second, a request with a timeout, three requests started at once and waited for with <code>awaitAll</code>, and an <code>onerror</code> routine that logs failures. Build it with <code>txl --build Examples\AsyncNetwork</code> and press <strong>Start demo</strong> first.</p>
+
+<div class="page-end">Back to <a href="/docs/">the language reference</a>, the <a href="/features.html#async">feature overview</a> or the <a href="/changelog.html">changelog</a>.</div>
+</article>
+</div>
+</main>
+
+<footer class="site-footer"><div class="wrap footer-row"><div>TXL · Timexo Language · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer>
+</body>
+</html>

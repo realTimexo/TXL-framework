@@ -224,8 +224,8 @@ The current keyboard event set is a simple WPF key-down event with an optional k
 - Example library: `modules/math.txl` can contain `function = double(value) (` followed by `return = ${value} * 2` and `)`. In `main.txl`, write `import = modules/math.txl` before calling `double(21)` in a compile-time value or `call = double,21,result` in a runtime action.
 - State values can hold JSON arrays or objects, for example `state = names:["Ada"]` and `state = profile:{}`. In actions use `arrayAdd = names,Grace`, `arrayGet = names,0,result`, `arrayRemove = names,0`, `objectSet = profile,city,London`, `objectGet = profile,city,result`, or `objectRemove = profile,city`. Array/object mutations persist through the same local JSON state file. Values that contain commas can be quoted; nested brackets/braces and quotes are respected by the action argument parser. Retrieved scalar strings are placed into state as plain text; retrieved arrays/objects remain JSON text.
 - File actions are `fileWrite = notes.txt,text`, `fileAppend = notes.txt,more`, `fileRead = notes.txt,resultState`, and `fileDelete = notes.txt`. Files are confined to the app's per-user TXL data directory under LocalAppData; absolute paths, traversal, and symbolic links are rejected. These operations are synchronous and intended for small local app data, not large files or arbitrary project file access.
-- `httpGet = https://api.example.org/data,responseState` and `httpPost = https://api.example.org/data,jsonBodyState,responseState` perform asynchronous HTTP requests and store response text in state. POST sends the supplied body as `application/json`. Only absolute HTTP(S) URLs are accepted and requests time out after 30 seconds. This is asynchronous action I/O; TXL does not yet expose general-purpose `async`/`await`, cancellation, or arbitrary networking sockets.
-- `timerStart = clock,1000,seconds,increment` starts a named 1-second repeating timer that increments the `seconds` state; the update can also be `toggle` or a fixed value. Use `timerStop = clock` to stop it. Intervals are limited to 50 ms–24 hours, and all active timers stop when the app closes. These are UI-thread WPF timers, not background worker threads.
+- `httpGet = https://api.example.org/data,responseState` and `httpPost = https://api.example.org/data,jsonBodyState,responseState` perform asynchronous HTTP requests and store response text in state. POST sends the supplied body as `application/json`. Only absolute HTTP(S) URLs are accepted and requests time out after 30 seconds. HTTP runs off the UI thread and can be used inside `async` routines (see Async routines below).
+- `timerStart = clock,1000,seconds,increment` starts a named 1-second repeating timer that increments the `seconds` state; the update can also be `toggle` or a fixed value. Use `timerStop = clock` to stop it. Intervals are limited to 50 ms–24 hours, and all active timers stop when the app closes. These are UI-thread WPF timers; use `workerEvery` for background work.
 - SQLite uses `dbExecute = app.db,SQL`, `dbQuery = app.db,SQL,resultState`, and `dbScalar = app.db,SQL,resultState`. Database files are confined to the app data folder; query rows are stored as a JSON array of row objects. Bind parameters using a quoted SQL argument and subsequent name/value pairs: `dbExecute = app.db,"INSERT INTO people(name) VALUES ($name)",name,userName`. For `dbQuery` and `dbScalar`, place the output state immediately after SQL, then add parameter name/value pairs. Values are passed as bound data, not spliced into SQL. Use `dbBegin = app.db`, then one or more execute/query/scalar actions, then `dbCommit = app.db` or `dbRollback = app.db`. An unclosed active transaction is rolled back when the window closes. Async database actions are not currently provided.
 - Runtime error handling has two forms. During page construction, `try (` must be followed by `catch = errorState (`; `throw = message` throws within that boundary, the catch stores the error message and renders its body. For runtime action failures, wrap an action call as `try(httpGet(https://api.example.org/data,result),errorState)`; the wrapped action is awaited, and any exception message is saved in `errorState` instead of opening the default error dialog. `throw(message)` raises an error that can be caught by this action wrapper. This is exception handling for page construction or a single action call, not a typed exception system or a universal boundary around every event callback.
 - `list = stateName` shows a persistent task list with add, check/uncheck, and remove actions when paired with a state and `listAdd(collection,inputState)`.
@@ -253,3 +253,32 @@ The command aliases `txl check`, `txl build`, `txl preview`, and `txl run` are a
 The supported global installation uses the .NET tool system and is global to the current Windows user, not machine-wide. It does not require administrator rights. Building projects requires the .NET 9 SDK, which the included `Installer/install.ps1` can install to the user profile when missing. The installer downloads the latest TXL CLI NuGet package from the GitHub Releases page. Add `%USERPROFILE%\.dotnet\tools` to PATH (the installer does this) and open a new terminal after installation. Building still needs network access for NuGet restore if packages are not already cached.
 
 The standalone generated app runs on Windows. Cross-publishing on Linux is supported, but WPF appearance, alignment, rounded button templates, shadows/borders, HTML behavior, navigation, keyboard events, icons, and media playback must be checked on Windows. See [the Windows build guide](BUILD-WINDOWS.md) for setup and troubleshooting.
+
+## Async routines, workers and sockets (0.10)
+
+```txl
+onerror = report                       # global handler for failures nobody awaited
+async = report(message, source) ( append = log,[${source}] ${message} · )
+async = fetchUser(id) (
+  httpGet = https://api.example.org/users/${id},raw
+  return = ${raw}
+)
+async = main() (
+  start = fetchUser(1) as a            # run concurrently
+  start = fetchUser(2) as b
+  awaitAll = a,b
+  await = a into first                 # or: await = fetchUser(3) into x
+  try ( timeout = 5000 ( await = fetchUser(9) into x ) ) catch = problem ( set = err,${problem} ) finally ( set = busy,false )
+)
+```
+
+- Routines: `async = name(params) ( ... )`. Statements: any normal action, `let = v,value`, `if/else`, `while`, `for = item in [a,b,c]`, `break`, `continue`, `return = value`, `throw = message`, `try/catch = name/finally`, `parallel ( ... )` (first failure cancels siblings), `timeout = ms ( ... )`.
+- Tasks: `start = routine(args) as handle`, `await = handle|routine(args) into var`, `awaitAll = a,b`, `awaitAny = a,b into var`, `cancel = handle`. Locals are per task; recursion depth is limited to 200.
+- Workers: `worker = name,routine()`, `workerEvery = name,ms,routine()`, `workerPost = name,message`, `workerReceive = name,var,timeoutMs`, `workerStop = name`, `workerJoin = name`. Inboxes are bounded.
+- TCP: `tcpConnect = c,host,port,timeoutMs`, `tcpSendLine`, `tcpReadLine = c,var,timeoutMs`, `tcpSend`, `tcpReceive`, `tcpClose`, `tcpListen = server,port,handlerRoutine[,lan]`, `tcpAccept`, `tcpPort = server,var`, `tcpStop`. UDP: `udpBind`, `udpSend`, `udpReceive`, `udpClose`. Sockets are loopback-only unless the `lan` scope is given; at most 64 handles; reads are limited to 1 MiB.
+- Errors: unknown actions and wrong argument counts are compile-time diagnostics. Runtime errors are catchable with `try`/`catch`; unhandled ones go to `onerror`, otherwise to an error dialog.
+- Remaining limits: no TLS sockets, no shared-memory threading primitives; state writes are serialized and saved debounced and atomically.
+
+## Uninstalling
+
+`txl --uninstall [--dry-run] [--yes] [--remove-sdk]` — see README.

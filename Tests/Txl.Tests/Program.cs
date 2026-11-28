@@ -176,9 +176,9 @@ button(add) = Update
     var parsed = Parser.Parse(source);
     if (parsed.Program is null) throw new Exception(string.Join(";", parsed.Diagnostics));
     var output = WpfEmitter.Emit(new ProjectInfo("Test", "1.0.0", "TXL", "test", "main.txl", null, new WindowInfo()), parsed.Program, ".");
-    foreach (var fragment in new[] { "Action(name+\"(\"+value+\")\")", "ActionArgs(string body)", "as JsonArray", "as JsonObject", "case \"arrayadd\"", "case \"objectset\"", "DataValue(A(1))", "ResolveDataFile(string relative)", "File.WriteAllText(path", "File.AppendAllText(path", "File.ReadAllText(path)", "File.Delete(path)", "cannot follow symbolic links", "case \"filewrite\":case \"fileappend\"", "case \"timerstart\":case \"timerstop\"", "case \"dbexecute\":case \"dbquery\"", "async void Action(string action)", "async Task ExecuteAction(string action)", "await ExecuteAction(A(0))", "await httpClient.GetAsync(endpoint)", "await httpClient.PostAsync(endpoint,body)", "EnsureSuccessStatusCode()", "DispatcherTimer", "timerStart interval must be 50", "SetState(state,(current+1)", "Microsoft.Data.Sqlite", "SqliteConnection", "case \"dbquery\"", "Database parameters must be name,value pairs", "command.Parameters.Add(parameter)", "parameter.ParameterName=\"$\"+parameterName", "databaseTransactions", "BeginTransaction()", "active.Transaction.Commit()", "active.Transaction.Rollback()", "ExecuteReader()", "ExecuteScalar()" })
+    foreach (var fragment in new[] { "ActionArgs(string body)", "as JsonArray", "as JsonObject", "case \"arrayadd\"", "case \"objectset\"", "DataValue(A(1))", "ResolveDataFile(string relative)", "File.WriteAllTextAsync(path", "File.AppendAllTextAsync(path", "File.ReadAllTextAsync(path", "File.Delete(path)", "cannot follow symbolic links", "case \"filewrite\":case \"fileappend\":case \"fileread\"", "case \"timerstart\":case \"timerstop\"", "case \"dbexecute\":case \"dbquery\":case \"dbscalar\"", "async void Action(string action)", "async Task ExecuteAction(string action", "await ExecuteAction(A(0),ct)", "await httpClient.GetAsync(endpoint,ct)", "await httpClient.PostAsync(endpoint,body,ct)", "EnsureSuccessStatusCode()", "DispatcherTimer", "timerStart interval must be 50", "SetState(state,(current+1)", "Microsoft.Data.Sqlite", "SqliteConnection", "case \"dbquery\"", "Database parameters must be name,value pairs", "command.Parameters.Add(parameter)", "parameter.ParameterName=\"$\"+parameterName", "databaseTransactions", "BeginTransaction()", "active.Transaction.Commit()", "active.Transaction.Rollback()", "ExecuteReader()", "ExecuteScalar()" })
         if (!output.Contains(fragment)) throw new Exception("generated runtime is missing: " + fragment);
-    if (!output.Contains("void ExecuteOperations(JsonElement operations,bool skipKey=false){foreach(var op in operations.EnumerateArray()){var name=op.GetProperty(\"Name\").GetString()??\"\";if(skipKey&&name.Equals(\"key\",StringComparison.OrdinalIgnoreCase))continue;var value=op.GetProperty(\"Value\").GetString()??\"\";Action(name+\"(\"+value+\")\");}}") || output.Contains("if(name.StartsWith(\"db\",StringComparison.OrdinalIgnoreCase))DatabaseOperation")) throw new Exception("element actions must use the common protected async action dispatcher");
+    if (!output.Contains("async Task ExecuteOperationsAsync(") || output.Contains("if(name.StartsWith(\"db\",StringComparison.OrdinalIgnoreCase))DatabaseOperation")) throw new Exception("element actions must run sequentially through the common async action dispatcher");
 });
 
 Test("try/catch stores a thrown message and renders the catch branch", () =>
@@ -198,7 +198,7 @@ Test("runtime action try/catch awaits HTTP and catches thrown action errors", ()
     var parsed = Parser.Parse("state = response:\nstate = error:\nbutton = Request\naction = try(httpGet(https://example.org/api,response),error)\nbutton = Test throw\naction = try(throw(Test failure),error)");
     if (parsed.Program is null) throw new Exception(string.Join(";", parsed.Diagnostics));
     var output = WpfEmitter.Emit(new ProjectInfo("Test", "1.0.0", "TXL", "test", "main.txl", null, new WindowInfo()), parsed.Program, ".");
-    if (!output.Contains("async Task ExecuteAction(string action)") || !output.Contains("await ExecuteAction(A(0))") || !output.Contains("case \"throw\":throw new InvalidOperationException") || !output.Contains("SetState(A(1),error.Message)")) throw new Exception("runtime action-level exception boundary was not generated");
+    if (!output.Contains("async Task ExecuteAction(string action") || !output.Contains("await ExecuteAction(A(0),ct)") || !output.Contains("case \"throw\":throw new InvalidOperationException") || !output.Contains("SetState(A(1),TxlEngine.Unwrap(error).Message)")) throw new Exception("runtime action-level exception boundary was not generated");
 });
 
 Test("project-relative modules load functions before the entry page is parsed", () =>
@@ -379,14 +379,14 @@ Test("HTML and embed aliases generate a WPF browser with safe URL handling", () 
     var parsed = Parser.Parse("embed = \"<h1>TXL</h1>\"\nhtml = https://example.com/embed.html");
     if (parsed.Program?.Nodes is not [Element { Kind: "html", Value: var inline }, Element { Kind: "html", Value: var remote }] || inline != "<h1>TXL</h1>" || remote != "https://example.com/embed.html") throw new Exception(string.Join(";", parsed.Diagnostics));
     var emitted = WpfEmitter.Emit(new ProjectInfo("Test", "1.0.0", "TXL", "test", "main.txl", null, new WindowInfo()), parsed.Program, ".");
-    if (!emitted.Contains("FrameworkElement MakeHtml") || !emitted.Contains("NavigateToString(source)") || !emitted.Contains("Embedded HTML URLs must use HTTP or HTTPS") || !emitted.Contains("EnsureCoreWebView2Async") || !emitted.Contains("Microsoft Edge WebView2 Runtime")) throw new Exception("modern HTML rendering, URL validation, or missing-runtime guidance is missing");
+    if (!emitted.Contains("FrameworkElement MakeHtml") || !emitted.Contains("NavigateHtml(") || !emitted.Contains("Embedded HTML URLs must use HTTP or HTTPS") || !emitted.Contains("EnsureCoreWebView2Async") || !emitted.Contains("Microsoft Edge WebView2 Runtime")) throw new Exception("modern HTML rendering, URL validation, or missing-runtime guidance is missing");
 });
 Test("YouTube iframe content is rendered by the modern embedded WebView2 engine", () =>
 {
     var parsed = Parser.Parse("html = \"<iframe src='https://www.youtube.com/embed/BSKHG42t89Q'></iframe>\"");
     if (parsed.Program is null) throw new Exception(string.Join(";", parsed.Diagnostics));
     var emitted = WpfEmitter.Emit(new ProjectInfo("Test", "1.0.0", "TXL", "test", "main.txl", null, new WindowInfo()), parsed.Program, ".");
-    if (!emitted.Contains("Microsoft.Web.WebView2.Wpf") || !emitted.Contains("new WebView2") || !emitted.Contains("NavigateToString(source)") || emitted.Contains("legacy Windows HTML control cannot play modern YouTube embeds")) throw new Exception("YouTube iframe is not routed to the modern embedded HTML engine");
+    if (!emitted.Contains("Microsoft.Web.WebView2.Wpf") || !emitted.Contains("new WebView2") || !emitted.Contains("NavigateHtml(") || emitted.Contains("legacy Windows HTML control cannot play modern YouTube embeds")) throw new Exception("YouTube iframe is not routed to the modern embedded HTML engine");
 });
 
 Test("mailto is accepted by the safe open action", () =>
@@ -431,6 +431,41 @@ Test("VS Code starter includes a window block and foundational TXL structure", (
     var embedded = package.RootElement.GetProperty("contributes").GetProperty("grammars")[0].GetProperty("embeddedLanguages");
     if (embedded.GetProperty("meta.embedded.html.txl").GetString() != "html") throw new Exception("embedded HTML tokens are not mapped to the HTML language");
 });
+
+Test("every built-in action the emitted app implements is known to the validator and vice versa", () =>
+{
+    Parser.ResetCatalogs();
+    var parsed = Parser.Parse("text = hi");
+    var emitted = WpfEmitter.Emit(new ProjectInfo("Test", "1.0.0", "TXL", "test", "main.txl", null, new WindowInfo()), parsed.Program!, ".");
+    var start = emitted.IndexOf("TryExecuteBuiltinAsync(string name", StringComparison.Ordinal);
+    if (start < 0) throw new Exception("TryExecuteBuiltinAsync was not emitted");
+    var body = emitted[start..];
+    var implemented = System.Text.RegularExpressions.Regex.Matches(body, "case \"([a-z]+)\":").Select(m => m.Groups[1].Value).ToHashSet();
+    var known = KnownActions.Builtins.Select(n => n.ToLowerInvariant()).ToHashSet();
+    var missingInValidator = implemented.Except(known).ToList();
+    var missingInRuntime = known.Except(implemented).ToList();
+    if (missingInValidator.Count > 0 || missingInRuntime.Count > 0) throw new Exception($"implemented but not in KnownActions: [{string.Join(",", missingInValidator)}]; in KnownActions but not implemented: [{string.Join(",", missingInRuntime)}]");
+});
+Test("emitted app embeds the routines, ITxlHost and the virtual host for HTML", () =>
+{
+    Parser.ResetCatalogs();
+    var parsed = Parser.Parse("async = hello(name) (\n  set = x,${name}\n)\nonerror = hello\nhtml = \"<iframe src='https://www.youtube.com/embed/dQw4w9WgXcQ'></iframe>\"");
+    if (parsed.Diagnostics.Any(d => d.Severity == Severity.Error)) throw new Exception(string.Join(";", parsed.Diagnostics));
+    var emitted = WpfEmitter.Emit(new ProjectInfo("Test", "1.0.0", "TXL", "test", "main.txl", null, new WindowInfo()), parsed.Program!, ".");
+    foreach (var fragment in new[] { "MainWindow:Window,ITxlHost", "const string Routines=\"", "const string ErrorHandler=\"hello\"", "SetVirtualHostNameToFolderMapping", "TxlHtml.PrepareDocument", "TxlHtml.TryYouTubeEmbed" })
+        if (!emitted.Contains(fragment)) throw new Exception("emitted runtime is missing: " + fragment);
+    if (!emitted.Split('\n').Any(line => line.Contains("const string Routines=") && line.Contains("hello") && line.Contains("set"))) throw new Exception("the async routine was not serialized into the app");
+    if (emitted.Contains("{{")) throw new Exception("an unreplaced template placeholder is left in the emitted runtime");
+    var support = WpfEmitter.SupportFiles().Select(f => f.Name).ToList();
+    foreach (var required in new[] { "TxlRuntime.Core.cs", "TxlRuntime.Tasks.cs", "TxlRuntime.Sockets.cs", "TxlRuntime.Html.cs" })
+        if (!support.Contains(required)) throw new Exception("support file not embedded: " + required);
+});
+
+foreach (var (asyncName, asyncBody) in AsyncRuntimeTests.All())
+    Test(asyncName, () => asyncBody().WaitAsync(TimeSpan.FromSeconds(45)).GetAwaiter().GetResult());
+
+foreach (var (uninstallName, uninstallBody) in UninstallTests.All())
+    Test(uninstallName, uninstallBody);
 
 Console.WriteLine($"{passed} passed, {failed} failed.");
 if (failed > 0) Environment.ExitCode = 1;

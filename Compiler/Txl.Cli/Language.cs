@@ -1,6 +1,7 @@
 using System.Text.Json;
 using System.Globalization;
 using System.Text.RegularExpressions;
+using TxlRuntime;
 
 namespace Txl;
 
@@ -103,6 +104,7 @@ public sealed class Parser
         FunctionCatalog.Reset();
         RuntimeStateCatalog.Reset();
         WindowCatalog.Reset();
+        RoutineCatalog.Reset();
     }
 
     private static ParseResult ParseCore(string text, string file, bool resetCatalogs)
@@ -148,6 +150,20 @@ public sealed class Parser
             if (Regex.IsMatch(source, @"^window(?:s)?\s*\($", RegexOptions.IgnoreCase))
             {
                 ReadWindowsBlock(file, token);
+                continue;
+            }
+
+            var asyncRoutine = Regex.Match(source, @"^async\s*=\s*([A-Za-z][\w-]*)\s*\(([^)]*)\)\s*\($", RegexOptions.IgnoreCase);
+            if (asyncRoutine.Success)
+            {
+                ReadAsyncRoutine(file, token, asyncRoutine.Groups[1].Value, asyncRoutine.Groups[2].Value);
+                continue;
+            }
+            if (TryAssignment(source, "onerror", out var errorRoutine))
+            {
+                if (!Regex.IsMatch(errorRoutine, @"^[A-Za-z][\w-]*$")) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "onerror needs the name of an async routine, for example `onerror = showError`."));
+                else if (RoutineCatalog.ErrorHandler is not null) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "onerror is already set; a project has one global error handler."));
+                else { RoutineCatalog.ErrorHandler = errorRoutine; RoutineCatalog.ErrorHandlerFile = file; RoutineCatalog.ErrorHandlerLine = token.Line; }
                 continue;
             }
 
@@ -360,6 +376,157 @@ public sealed class Parser
             diagnostics.Add(new(file, last.Line, last.Column, Severity.Error, "Missing closing ')' for this block."));
         }
         return nodes;
+    }
+
+    private enum BlockEnd { Close, Else, Catch, Finally, EndOfFile }
+
+    private void ReadAsyncRoutine(string file, Token opening, string name, string parameterText)
+    {
+        var parameters = parameterText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        if (parameters.Any(parameter => !Regex.IsMatch(parameter, @"^[A-Za-z_][\w]*$")) || parameters.Distinct(StringComparer.OrdinalIgnoreCase).Count() != parameters.Count)
+            diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, "Async routine parameters must be unique identifiers separated by commas."));
+        var body = ReadSteps(file, opening, name, 0, out var end, out _);
+        if (end is BlockEnd.Else or BlockEnd.Catch or BlockEnd.Finally)
+            diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, "Unexpected `) else (`, `) catch (` or `) finally (` at the end of an async routine."));
+        if (KnownActions.IsBuiltin(name) || TxlEngine.EngineOps.Contains(name) || name.Equals("await", StringComparison.OrdinalIgnoreCase) || name.Equals("start", StringComparison.OrdinalIgnoreCase))
+            diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, $"'{name}' is a built-in action name; choose another name for the async routine."));
+        else if (RoutineCatalog.Definitions.ContainsKey(name))
+            diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, $"Async routine '{name}' is already defined."));
+        else RoutineCatalog.Definitions[name] = new TxlRoutine { Name = name, Parameters = parameters, Body = body, Line = opening.Line, File = file };
+    }
+
+    private static readonly Regex StepIntoPattern = new(@"^(.*?)\s+into\s+([A-Za-z_]\w*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+    private static readonly Regex StepAsPattern = new(@"^(.*?)\s+as\s+([A-Za-z_]\w*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+
+    /// <summary>Reads statements until a block terminator line. Used for async routine bodies and everything nested in them.</summary>
+    private List<TxlStep> ReadSteps(string file, Token opening, string routine, int loopDepth, out BlockEnd end, out string? terminatorVariable)
+    {
+        var steps = new List<TxlStep>();
+        terminatorVariable = null;
+        while (position < lines.Count)
+        {
+            var (token, tokenFile) = lines[position++];
+            var source = token.Value.Trim();
+            void Error(string message) => diagnostics.Add(new(tokenFile, token.Line, token.Column, Severity.Error, message));
+
+            if (source == ")" || source.Equals("end", StringComparison.OrdinalIgnoreCase)) { end = BlockEnd.Close; return steps; }
+            if (Regex.IsMatch(source, @"^\)\s*else\s*\($", RegexOptions.IgnoreCase)) { end = BlockEnd.Else; return steps; }
+            if (Regex.IsMatch(source, @"^\)\s*finally\s*\($", RegexOptions.IgnoreCase)) { end = BlockEnd.Finally; return steps; }
+            var inlineCatch = Regex.Match(source, @"^\)\s*catch\s*=\s*([A-Za-z_]\w*)\s*\($", RegexOptions.IgnoreCase);
+            if (inlineCatch.Success) { end = BlockEnd.Catch; terminatorVariable = inlineCatch.Groups[1].Value; return steps; }
+
+            var step = new TxlStep { Line = token.Line };
+            Match m;
+            if ((m = Regex.Match(source, @"^if\s*=\s*(.*?)\s*\($", RegexOptions.IgnoreCase)).Success)
+            {
+                step.Kind = "if"; step.Args = m.Groups[1].Value;
+                step.Body = ReadSteps(file, token, routine, loopDepth, out var ifEnd, out _);
+                if (ifEnd == BlockEnd.Close && position < lines.Count && Regex.IsMatch(lines[position].Token.Value.Trim(), @"^else\s*\($", RegexOptions.IgnoreCase))
+                { position++; ifEnd = BlockEnd.Else; }
+                if (ifEnd == BlockEnd.Else)
+                {
+                    step.Else = ReadSteps(file, token, routine, loopDepth, out var elseEnd, out _);
+                    if (elseEnd != BlockEnd.Close) Error("An `else (` block must end with a plain `)`.");
+                }
+                else if (ifEnd is BlockEnd.Catch or BlockEnd.Finally) Error("Unexpected `) catch (` or `) finally (` after an `if` block.");
+                steps.Add(step); continue;
+            }
+            if ((m = Regex.Match(source, @"^(while|repeat)\s*=\s*(.*?)\s*\($", RegexOptions.IgnoreCase)).Success)
+            {
+                step.Kind = m.Groups[1].Value.ToLowerInvariant(); step.Args = m.Groups[2].Value;
+                step.Body = ReadSteps(file, token, routine, loopDepth + 1, out var loopEnd, out _);
+                if (loopEnd != BlockEnd.Close) Error($"A `{step.Kind}` block must end with a plain `)`.");
+                steps.Add(step); continue;
+            }
+            if ((m = Regex.Match(source, @"^for\s*=\s*([A-Za-z_]\w*)\s+in\s+(.*?)\s*\($", RegexOptions.IgnoreCase)).Success)
+            {
+                step.Kind = "for"; step.Var = m.Groups[1].Value; step.Args = m.Groups[2].Value;
+                step.Body = ReadSteps(file, token, routine, loopDepth + 1, out var forEnd, out _);
+                if (forEnd != BlockEnd.Close) Error("A `for` block must end with a plain `)`.");
+                steps.Add(step); continue;
+            }
+            if (Regex.IsMatch(source, @"^try\s*\($", RegexOptions.IgnoreCase))
+            {
+                step.Kind = "try";
+                step.Body = ReadSteps(file, token, routine, loopDepth, out var tryEnd, out var catchVariable);
+                while (true)
+                {
+                    if (tryEnd == BlockEnd.Close && position < lines.Count)
+                    {
+                        var next = lines[position].Token.Value.Trim();
+                        var plainCatch = Regex.Match(next, @"^catch\s*=\s*([A-Za-z_]\w*)\s*\($", RegexOptions.IgnoreCase);
+                        if (plainCatch.Success && step.Catch is null && step.Finally is null) { position++; tryEnd = BlockEnd.Catch; catchVariable = plainCatch.Groups[1].Value; }
+                        else if (Regex.IsMatch(next, @"^finally\s*\($", RegexOptions.IgnoreCase) && step.Finally is null) { position++; tryEnd = BlockEnd.Finally; }
+                    }
+                    if (tryEnd == BlockEnd.Catch && step.Catch is null && step.Finally is null)
+                    {
+                        step.Var = catchVariable;
+                        step.Catch = ReadSteps(file, token, routine, loopDepth, out tryEnd, out catchVariable);
+                        continue;
+                    }
+                    if (tryEnd == BlockEnd.Finally && step.Finally is null)
+                    {
+                        step.Finally = ReadSteps(file, token, routine, loopDepth, out tryEnd, out catchVariable);
+                        if (tryEnd != BlockEnd.Close) Error("A `finally` block must end with a plain `)`.");
+                        break;
+                    }
+                    if (tryEnd != BlockEnd.Close) Error("Unexpected block terminator in a `try` statement; the order is `try`, `catch = name`, then `finally`.");
+                    break;
+                }
+                if (step.Catch is null && step.Finally is null) Error("A `try (` block needs a `catch = name (` and/or a `finally (` block.");
+                steps.Add(step); continue;
+            }
+            if ((m = Regex.Match(source, @"^(parallel|timeout)\s*(?:=\s*(.*?))?\s*\($", RegexOptions.IgnoreCase)).Success)
+            {
+                step.Kind = m.Groups[1].Value.ToLowerInvariant(); step.Args = m.Groups[2].Value;
+                if (step.Kind == "timeout" && step.Args.Length == 0) Error("timeout needs a duration in milliseconds: `timeout = 3000 (`.");
+                step.Body = ReadSteps(file, token, routine, loopDepth, out var blockEnd, out _);
+                if (blockEnd != BlockEnd.Close) Error($"A `{step.Kind}` block must end with a plain `)`.");
+                steps.Add(step); continue;
+            }
+            if (Regex.IsMatch(source, @"^(else|finally)\s*\($|^catch\s*=\s*[A-Za-z_]\w*\s*\($", RegexOptions.IgnoreCase))
+            {
+                Error("`else`, `catch` and `finally` blocks must directly follow the closing `)` of their `if` or `try` block.");
+                ReadSteps(file, token, routine, loopDepth, out _, out _);
+                continue;
+            }
+            if (source.Equals("break", StringComparison.OrdinalIgnoreCase) || source.Equals("continue", StringComparison.OrdinalIgnoreCase))
+            {
+                if (loopDepth == 0) Error($"`{source.ToLowerInvariant()}` can only be used inside a while, repeat or for block.");
+                step.Kind = source.ToLowerInvariant(); steps.Add(step); continue;
+            }
+            m = Regex.Match(source, @"^([A-Za-z][\w-]*)\s*(?:=|:)\s*(.*)$", RegexOptions.Singleline);
+            var call = Regex.Match(source, @"^([A-Za-z][\w-]*)\((.*)\)$", RegexOptions.Singleline);
+            if (!m.Success && call.Success) m = call;
+            if (!m.Success) { Error($"Cannot parse async routine statement: '{source}'. Use `action = arguments`, `action(arguments)`, or a control block such as `if = condition (`."); continue; }
+            var keyword = m.Groups[1].Value; var value = Unquote(m.Groups[2].Value.Trim());
+            switch (keyword.ToLowerInvariant())
+            {
+                case "return": step.Kind = "return"; step.Args = value; break;
+                case "throw": step.Kind = "throw"; step.Args = value; break;
+                case "await":
+                {
+                    step.Kind = "await"; step.Args = value;
+                    var into = StepIntoPattern.Match(value);
+                    if (into.Success) { step.Args = into.Groups[1].Value.Trim(); step.Var = into.Groups[2].Value; }
+                    if (step.Args.Length == 0) Error("await needs something to wait for: `await = routine(args) into result` or `await = handle`.");
+                    break;
+                }
+                case "start":
+                {
+                    step.Kind = "start"; step.Args = value;
+                    var asMatch = StepAsPattern.Match(value);
+                    if (asMatch.Success) { step.Args = asMatch.Groups[1].Value.Trim(); step.Var = asMatch.Groups[2].Value; }
+                    if (step.Args.Length == 0) Error("start needs a routine call: `start = fetch(1) as job`.");
+                    break;
+                }
+                default: step.Kind = "op"; step.Name = keyword; step.Args = value; break;
+            }
+            steps.Add(step);
+        }
+        diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, $"Missing closing ')' for async routine '{routine}'."));
+        end = BlockEnd.EndOfFile;
+        return steps;
     }
 
     private Conditional ReadConditional(string expression, int line)
@@ -690,6 +857,143 @@ public static class FunctionCatalog
         }
         if (start < input.Length || input.Length > 0) result.Add(input[start..].Trim());
         return result;
+    }
+}
+
+public static class RoutineCatalog
+{
+    public static readonly Dictionary<string, TxlRoutine> Definitions = new(StringComparer.OrdinalIgnoreCase);
+    public static string? ErrorHandler;
+    public static string ErrorHandlerFile = "main.txl";
+    public static int ErrorHandlerLine = 1;
+    public static void Reset() { Definitions.Clear(); ErrorHandler = null; ErrorHandlerFile = "main.txl"; ErrorHandlerLine = 1; }
+}
+
+/// <summary>Names of the host built-in actions. Kept in sync with the generated runtime by a regression test.</summary>
+public static class KnownActions
+{
+    public static readonly IReadOnlySet<string> Builtins = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        "open", "alert", "success", "confirm", "prompt", "set", "append", "clear", "toggle", "math", "listAdd",
+        "arrayAdd", "arrayGet", "arrayRemove", "objectSet", "objectGet", "objectRemove", "httpGet", "httpPost", "call",
+        "fileWrite", "fileAppend", "fileRead", "fileDelete", "fileExists", "timerStart", "timerStop",
+        "dbExecute", "dbQuery", "dbScalar", "dbBegin", "dbCommit", "dbRollback", "page", "back", "throw", "try"
+    };
+    public static bool IsBuiltin(string name) => Builtins.Contains(name);
+    public static bool IsKnown(string name) => Builtins.Contains(name) || TxlEngine.EngineOps.Contains(name) || RoutineCatalog.Definitions.ContainsKey(name);
+}
+
+/// <summary>Post-parse checks that need every page, module and routine to be known.</summary>
+public static class ActionValidator
+{
+    public static List<Diagnostic> Validate(IReadOnlyDictionary<string, ProgramAst> pages)
+    {
+        var diagnostics = new List<Diagnostic>();
+        foreach (var routine in RoutineCatalog.Definitions.Values)
+            CheckSteps(routine.Body, routine.File, routine.Name, diagnostics);
+        if (RoutineCatalog.ErrorHandler is { } handler)
+        {
+            if (!RoutineCatalog.Definitions.TryGetValue(handler, out var routine))
+                diagnostics.Add(new(RoutineCatalog.ErrorHandlerFile, RoutineCatalog.ErrorHandlerLine, 1, Severity.Error, $"onerror routine '{handler}' is not defined. Define it with `async = {handler}(message, source) (`."));
+            else if (routine.Parameters.Count > 2)
+                diagnostics.Add(new(routine.File, routine.Line, 1, Severity.Error, "The onerror routine can declare at most two parameters: the message and the source."));
+        }
+        foreach (var (file, program) in pages) CheckNodes(program.Nodes, file, diagnostics);
+        foreach (var (key, operations) in ActionCatalog.Actions)
+        {
+            if (key.EndsWith(".hover", StringComparison.OrdinalIgnoreCase)) continue;
+            foreach (var operation in operations)
+            {
+                if (operation.Name.Equals("key", StringComparison.OrdinalIgnoreCase) && key.EndsWith(".keydown", StringComparison.OrdinalIgnoreCase)) continue;
+                CheckCall(operation.Name, TxlArgs.Split(operation.Value), pages.Keys.FirstOrDefault() ?? "main.txl", 1, $"actions block '{key}'", diagnostics, Severity.Warning);
+            }
+        }
+        return diagnostics;
+    }
+
+    private static void CheckNodes(IEnumerable<Node> nodes, string file, List<Diagnostic> diagnostics)
+    {
+        foreach (var node in nodes)
+        {
+            switch (node)
+            {
+                case Element element when element.Properties.TryGetValue("action", out var action):
+                    if (TxlArgs.TryParseCall(action, out var name, out var args) && action.Contains('('))
+                        CheckCall(name, args, file, element.Line, "button action", diagnostics, Severity.Warning);
+                    break;
+                case Group group: CheckNodes(group.Children, file, diagnostics); break;
+                case Conditional conditional: CheckNodes(conditional.Children, file, diagnostics); CheckNodes(conditional.ElseChildren, file, diagnostics); break;
+                case Repeat repeat: CheckNodes(repeat.Children, file, diagnostics); break;
+                case ForEach each: CheckNodes(each.Children, file, diagnostics); break;
+                case TryCatch guarded: CheckNodes(guarded.TryChildren, file, diagnostics); CheckNodes(guarded.CatchChildren, file, diagnostics); break;
+            }
+        }
+    }
+
+    private static void CheckSteps(IEnumerable<TxlStep>? steps, string file, string routine, List<Diagnostic> diagnostics)
+    {
+        if (steps is null) return;
+        foreach (var step in steps)
+        {
+            var where = $"async routine '{routine}'";
+            switch (step.Kind)
+            {
+                case "op": CheckCall(step.Name, TxlArgs.Split(step.Args), file, step.Line, where, diagnostics, Severity.Error); break;
+                case "start":
+                case "await":
+                    if (TxlArgs.TryParseCall(step.Args, out var name, out var args))
+                    {
+                        // `await = handle` waits for a task; only calls are checked here.
+                        if (step.Args.Contains('(') || step.Kind == "start") CheckCall(name, args, file, step.Line, where, diagnostics, Severity.Error, mustBeRoutine: step.Kind == "start");
+                    }
+                    break;
+            }
+            CheckSteps(step.Body, file, routine, diagnostics);
+            CheckSteps(step.Else, file, routine, diagnostics);
+            CheckSteps(step.Catch, file, routine, diagnostics);
+            CheckSteps(step.Finally, file, routine, diagnostics);
+        }
+    }
+
+    private static void CheckCall(string name, List<string> args, string file, int line, string where, List<Diagnostic> diagnostics, Severity severity, bool mustBeRoutine = false)
+    {
+        if (RoutineCatalog.Definitions.TryGetValue(name, out var routine))
+        {
+            if (args.Count != routine.Parameters.Count)
+                diagnostics.Add(new(file, line, 1, Severity.Error, $"Routine '{name}' expects {routine.Parameters.Count} argument(s) but {where} passes {args.Count}."));
+            return;
+        }
+        if (mustBeRoutine)
+        {
+            diagnostics.Add(new(file, line, 1, Severity.Error, $"'{name}' is not an async routine (in {where}). Define it with `async = {name}(...) (`."));
+            return;
+        }
+        if (!KnownActions.IsKnown(name))
+        {
+            diagnostics.Add(new(file, line, 1, severity, $"Unknown action '{name}' in {where}." + (severity == Severity.Warning ? " It will raise an error when it runs." : "")));
+            return;
+        }
+        // Routine references handed to workers and socket handlers are checked here so typos surface at compile time.
+        int handlerIndex = name.ToLowerInvariant() switch { "workerstart" => 1, "workerevery" => 2, "tcplisten" or "udpbind" => 2, _ => -1 };
+        if (handlerIndex >= 0 && handlerIndex < args.Count)
+        {
+            var reference = args[handlerIndex];
+            if (name.Equals("tcpListen", StringComparison.OrdinalIgnoreCase) || name.Equals("udpBind", StringComparison.OrdinalIgnoreCase))
+            {
+                if (reference.Equals("local", StringComparison.OrdinalIgnoreCase) || reference.Equals("lan", StringComparison.OrdinalIgnoreCase)) return;
+                if (!TxlArgs.TryParseCall(reference, out var handlerName, out _) || !RoutineCatalog.Definitions.TryGetValue(handlerName, out var handler))
+                    diagnostics.Add(new(file, line, 1, Severity.Error, $"{name} handler '{reference}' is not an async routine (in {where})."));
+                else if (handler.Parameters.Count > (name.Equals("udpBind", StringComparison.OrdinalIgnoreCase) ? 3 : 2))
+                    diagnostics.Add(new(file, line, 1, Severity.Error, $"{name} handler '{handlerName}' declares too many parameters."));
+            }
+            else
+            {
+                if (!TxlArgs.TryParseCall(reference, out var routineName, out var routineArgs) || !RoutineCatalog.Definitions.TryGetValue(routineName, out var target))
+                    diagnostics.Add(new(file, line, 1, Severity.Error, $"{name} needs a call to an async routine, but '{reference}' is not one (in {where})."));
+                else if (routineArgs.Count != target.Parameters.Count)
+                    diagnostics.Add(new(file, line, 1, Severity.Error, $"Routine '{routineName}' expects {target.Parameters.Count} argument(s) but {where} passes {routineArgs.Count}."));
+            }
+        }
     }
 }
 
