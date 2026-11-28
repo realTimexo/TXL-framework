@@ -58,7 +58,7 @@
       }
     },
     "blockHeader": {
-      "match": "^\\s*(style|actions|window|windows|if|repeat|component|for)\\b(?:\\s*=\\s*([^\\(]+))?\\s*(\\()",
+      "match": "^\\s*(style|actions|window|windows|if|else|repeat|component|for|try|catch|finally|while|parallel|timeout)\\b(?:\\s*=\\s*([^\\(]+))?\\s*(\\()",
       "captures": {
         "1": { "name": "keyword.control.txl" },
         "2": { "name": "variable.other.txl" },

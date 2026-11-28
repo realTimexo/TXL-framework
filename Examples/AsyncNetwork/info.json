@@ -1,0 +1,14 @@
+{
+  "name": "TXL Async Network",
+  "version": "1.0.0",
+  "developer": "Timexo",
+  "description": "Async routines, background workers and TCP/UDP sockets in TXL, all on your own machine.",
+  "start": "main.txl",
+  "icon": "assets/app.ico",
+  "window": {
+    "width": 960,
+    "height": 820,
+    "resizable": true,
+    "background": "#0F172A"
+  }
+}

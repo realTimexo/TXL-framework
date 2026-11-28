@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>TXL Changelog | Preview Runtime APIs and Release Notes</title>
-  <meta name="description" content="Follow TXL language and compiler releases, including the 0.9.0 preview runtime APIs, SQLite transactions, modules, HTTP actions, and Windows validation status.">
+  <title>TXL Changelog | Release Notes for 0.10 and Earlier</title>
+  <meta name="description" content="Follow TXL language and compiler releases, including TXL 0.10 async routines, workers, TCP/UDP sockets and txl --uninstall, plus earlier runtime APIs and Windows validation status.">
   <meta name="keywords" content="TXL changelog, TXL prerelease, SQLite TXL, TXL compiler release notes, Timexo Language">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://txl.wuaze.com/changelog.html">
@@ -13,7 +13,7 @@
   <script defer src="/assets/site.js"></script>
   <meta property="og:type" content="website">
   <meta property="og:title" content="TXL Changelog and Version History">
-  <meta property="og:description" content="TXL 0.9.0 preview adds runtime APIs, parameterized SQLite transactions, modules, and safer error handling.">
+  <meta property="og:description" content="TXL 0.10.0 adds async/await routines, background workers, TCP/UDP sockets and txl --uninstall, with the full history of earlier releases and Windows validation notes.">
   <meta property="og:url" content="https://txl.wuaze.com/changelog.html">
   <meta property="og:site_name" content="TXL">
   <meta property="og:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
@@ -34,6 +34,33 @@
   <main class="wrap">
     <section class="page-hero"><div class="eyebrow">Version history / Changelog</div><h1>What changed, and what was tested.</h1><p>A practical record of TXL behavior and release validation. Stable packages and preview builds are listed separately so installation instructions remain clear.</p></section>
     <section class="section" style="border-top:0;padding-top:8px">
+      <article class="release-card">
+        <header><time datetime="2026-11-28">28 November 2026</time><span class="release-badge">v0.10.0 · stable</span></header>
+        <h2>Async routines, background workers and sockets.</h2>
+        <p>TXL 0.10.0 turns TXL from a purely event-driven language into one that can wait, run work in parallel and talk over the network, without freezing the window. See the <a href="/docs/async-and-networking.html">async and networking reference</a> for syntax and limits, or <a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.10.0">download TXL 0.10.0</a>.</p>
+        <h3>Added</h3>
+        <ul>
+          <li><strong>Async/await routines:</strong> <code>async = name(params) (</code>, <code>await</code>, <code>start ... as handle</code>, <code>awaitAll</code>, <code>awaitAny</code>, <code>cancel</code>, <code>timeout</code>, <code>parallel</code>, <code>try</code>/<code>catch</code>/<code>finally</code>, <code>throw</code>, a global <code>onerror</code> routine, and <code>if</code>/<code>else</code>, <code>while</code>, <code>for</code>, <code>break</code>, <code>continue</code>, <code>return</code> and <code>let</code> inside routines. Call depth is limited to 200.</li>
+          <li><strong>Background workers:</strong> <code>workerStart</code>, <code>workerEvery</code>, <code>workerPost</code>, <code>workerReceive</code>, <code>workerStop</code>, <code>workerStatus</code> and <code>workerJoin</code>, with bounded inboxes.</li>
+          <li><strong>TCP and UDP sockets:</strong> <code>tcpConnect</code>, <code>tcpListen</code>, <code>tcpAccept</code>, <code>tcpSendLine</code>, <code>tcpReadLine</code>, <code>udpBind</code>, <code>udpSend</code>, <code>udpReceive</code> and more. Listeners are loopback-only unless the <code>lan</code> scope is given. At most 64 handles, 1 MiB per read.</li>
+          <li><strong>Non-blocking actions:</strong> SQLite and file actions no longer block the UI thread when used from routines.</li>
+          <li><strong><code>txl --uninstall</code>:</strong> removes the tool, its per-user data and PATH entries, with <code>--dry-run</code>, <code>--yes</code> and <code>--remove-sdk</code>. The .NET SDK is kept unless it was installed by the TXL installer and <code>--remove-sdk</code> is given.</li>
+          <li><strong>Compile-time validation of actions:</strong> unknown action names, wrong routine references and bad handler references are build errors with file and line.</li>
+          <li><strong>AsyncNetwork example</strong> showing an echo server, a worker and parallel requests on localhost.</li>
+        </ul>
+        <h3>Fixed</h3>
+        <ul>
+          <li>Actions attached to one click now run sequentially, each finishing before the next starts.</li>
+          <li>State is thread-safe, and saves are debounced and written atomically.</li>
+          <li>YouTube embeds no longer show the "player configuration error 153": embedded HTML is served from the virtual https host <code>txl.app</code> with a referrer policy.</li>
+          <li>The build cleans the generated content folder first, so removed assets do not remain in the output.</li>
+          <li>Smaller fixes to argument parsing, diagnostics and documentation, plus a more robust website that no longer hides text when scripts fail.</li>
+        </ul>
+        <h3>Validation</h3>
+        <ul>
+          <li>The compiler and its regression tests run on Linux, and the generated WPF code could only be compile-checked there. Visual behavior, WebView2/YouTube playback, firewall prompts for the <code>lan</code> scope and the Windows uninstall helper still need direct testing on Windows.</li>
+        </ul>
+      </article>
       <article class="release-card"><header><time datetime="2026-11-27">27 November 2026</time><span class="release-badge">v0.9.0 · stable</span></header><h2>First stable 0.9 release.</h2><p>TXL 0.9.0 includes imported modules, functions, JSON collections, confined app-data files, HTTP actions, timers, SQLite parameters and transactions, scoped error handling, WebView2 HTML embedding, VS Code HTML highlighting, and compiled page navigation. The release packages have been corrected so the CLI NuGet metadata, extension version, and stable tag all agree on <code>0.9.0</code>.</p><p><a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.9.0">Download TXL 0.9.0</a>. If <code>txl --update</code> previously failed, retry it after ensuring your existing release package feed is not manually pinned to a preview package.</p></article>
       <article class="release-card"><header><time datetime="2026-11-25">25 November 2026</time><span class="release-badge">v0.9.0-preview.2</span></header><h2>Modern embedded HTML and clearer multi-page behavior.</h2><p>HTML and embed controls now use Microsoft Edge WebView2, including inline scripts, local/remote pages, and YouTube iframe content. VS Code embeds HTML syntax highlighting in quoted HTML values. The WebView2 Runtime is required; the app shows a direct install link when it is absent.</p><p>The selected <code>info.json</code> start file alone is displayed at launch. Other project <code>.txl</code> files are compiled as routes and open only when a button or action runs <code>page(test.txl)</code>. A small two-page example is included in the repository.</p><p>Windows CI validates the build, but YouTube playback and WPF display still require visual testing on Windows with the WebView2 Runtime installed.</p><p><a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.9.0-preview.2">Install TXL 0.9.0-preview.2</a> side-by-side with stable TXL.</p></article>
       <article class="release-card"><header><time datetime="2026-11-25">25 November 2026</time><span class="release-badge">v0.9.0-preview.1</span></header><h2>More useful runtime APIs, still a focused language.</h2><p>The preview adds imported libraries and custom single-return functions; JSON arrays and objects; app-data file operations; asynchronous HTTP GET and JSON POST; repeating UI timers; and SQLite with named bound parameters and explicit transactions.</p><div class="article-grid"><section class="card"><span class="number">SAFETY + ERRORS</span><h3>Safer actions</h3><p>Imports and app-data paths reject traversal and symbolic links. SQL values use parameters. Runtime action wrappers can await an operation and place its exception message in state.</p></section><section class="card"><span class="number">UPDATER RECOVERY</span><h3>Isolated Windows fallback</h3><p>The targeted `.store\txl.cli` access-denied failure installs a verified version into a fresh per-user tool path rather than deleting the locked global cache. The original Windows machine still needs a direct permission test.</p></section></div><div class="callout warning"><strong>Preview note.</strong> General-purpose user-written <code>async</code>/<code>await</code>, arbitrary socket networking, background workers, and multi-statement function bodies are not included. HTTP is asynchronous internally; SQLite actions run synchronously. WPF visuals and the exact updater permissions issue require real Windows user-session checks.</div><p><a href="https://github.com/realTimexo/TXL-framework/releases">Find the preview package on GitHub Releases</a> and follow the isolated installation instructions on <a href="/getting-started.html#preview">Get Started</a>. The normal installer and <code>txl --update</code> remain on stable releases.</p></article>

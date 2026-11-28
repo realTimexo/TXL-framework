@@ -80,3 +80,7 @@ The repository's `global.json` pins SDK `9.0.200` with a .NET 9 feature-band rol
 - TXL diagnostics include the source file, line, column, source excerpt, and a focused hint when available. Fix the first reported syntax error and run `txl --check` again.
 - If a generated app is missing an image or video, distribute the full output folder and confirm the file path is relative to the TXL project root.
 - WPF media formats and remote streams depend on Windows codecs and networking. Validate them on the Windows versions you plan to support.
+
+## Uninstall
+
+Run `txl --uninstall --dry-run` to preview, then `txl --uninstall`. Add `--remove-sdk` to remove an SDK installed by the TXL installer.

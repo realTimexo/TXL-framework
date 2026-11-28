@@ -1,16 +1,314 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TXL Features | Language, Compiler and Runtime APIs</title>
-<meta name="description" content="Explore the TXL 0.9 release: native WPF controls, imported functions, JSON state, safe app-data files, HTTP actions, timers, parameterized SQLite, and current limits.">
-<meta name="keywords" content="TXL features, native WPF controls, TXL compiler, Windows app language, TXL media">
-<meta name="robots" content="index,follow"><link rel="canonical" href="https://txl.wuaze.com/features.html">
-<link rel="icon" type="image/png" href="/assets/txl-logo.png"><link rel="stylesheet" href="/assets/site.css"><script defer src="/assets/site.js"></script>
-<meta property="og:type" content="website"><meta property="og:title" content="TXL Preview Features and Current Limits"><meta property="og:description" content="A practical map of the TXL 0.9 language, runtime APIs, and Windows validation limits."><meta property="og:url" content="https://txl.wuaze.com/features.html"><meta property="og:site_name" content="TXL"><meta property="og:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="TXL: a small language for building native Windows apps."><meta property="og:image:type" content="image/png">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="TXL Preview Features and Current Limits"><meta name="twitter:description" content="A practical map of the TXL 0.9 language, runtime APIs, and Windows validation limits."><meta name="twitter:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"TXL Features","description":"Explore TXL preview controls, custom functions, JSON state, safe file operations, HTTP, timers, SQLite and current limits.","url":"https://txl.wuaze.com/features.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"TXL","url":"https://txl.wuaze.com/"},"publisher":{"@type":"Organization","name":"TXL / Timexo","url":"https://txl.wuaze.com/"}}</script>
-</head><body><header class="site-header"><div class="wrap nav-row"><a class="brand" href="/" aria-label="TXL home"><img src="/assets/txl-logo.png" alt="" width="37" height="37"><span>TXL<small>Timexo Language</small></span></a><button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button><nav class="nav-links" id="primary-nav" data-nav aria-label="Primary navigation"><a href="/docs/">Language</a><a href="/features.html" aria-current="page">What it does</a><a href="/getting-started.html">Get started</a><a href="/blogs/">Journal</a><a class="nav-cta" href="https://github.com/realTimexo/TXL-framework">View source</a></nav></div></header>
-<main class="wrap"><section class="page-hero"><div class="eyebrow">Features / TXL 0.9.0</div><h1>Simple syntax, native output.</h1><p>TXL compiles a compact line-oriented source file into a Windows WPF app. This page separates working features from ideas that are not implemented yet.</p></section><section class="section" style="border-top:0;padding-top:8px"><div class="grid"><article class="card"><span class="number">WINDOWS</span><h3>Window and layout</h3><p>Window title, project icon, size, and normal, maximized, fullscreen, or borderless mode. Vertical, horizontal, and fixed Canvas positioning.</p></article><article class="card"><span class="number">CONTROLS</span><h3>Desktop interface</h3><p>Text, headline, button, input, checkbox, separator, spacing, image, video, and a persistent todo list.</p></article><article class="card"><span class="number">LANGUAGE + DATA</span><h3>Reusable code and structured state</h3><p>Project-relative imports, custom single-expression functions, JSON arrays and objects, and persistent local state.</p></article><article class="card"><span class="number">ACTIONS + RUNTIME</span><h3>Useful local and web APIs</h3><p>Click, hover, keyboard, dialogs, confined app-data files, HTTP GET/JSON POST, repeating timers, named SQLite parameters and transactions, plus action-level try/catch.</p></article><article class="card"><span class="number">MEDIA</span><h3>Project assets</h3><p>Local media paths are copied beside the app, and HTTP(S) URLs are accepted. Images keep proportions when sized; WPF codecs govern video formats.</p></article><article class="card"><span class="number">EDITOR</span><h3>VS Code support</h3><p>TextMate syntax highlighting, useful snippets, type-specific completion, hover help, formatting, file icon theme, and native preview command.</p></article></div></section>
-<section class="section"><div class="feature-line"><div><div class="eyebrow">Explicit limitations</div><h2>What TXL does not claim.</h2><p class="section-intro">This preview is useful, but it is not a full reactive framework or a general-purpose async programming language.</p></div><div class="feature-list"><div class="feature-row"><strong>No raw async/await or socket API</strong><span>HTTP action I/O is asynchronous internally, but there is no user-defined task/thread model or arbitrary TCP/UDP networking.</span></div><div class="feature-row"><strong>No hot reload</strong><span>Changes require a new check/build or a preview launch.</span></div><div class="feature-row"><strong>No embedded preview</strong><span>The preview command opens a native WPF window outside the VS Code editor.</span></div><div class="feature-row"><strong>No responsive constraints</strong><span>`position = x18 y3` is fixed Canvas placement, not a device-adaptive layout.</span></div><div class="feature-row"><strong>Some style effects are unsupported</strong><span>Gradients, theme switching, responsive constraints, and a spacing token system are not implemented; supported WPF styling still needs visual checks on Windows.</span></div><div class="feature-row"><strong>Windows validation remains necessary</strong><span>UI appearance, updater permissions, keyboard routing, file permissions, remote media, and codecs need real Windows checks.</span></div><div class="feature-row"><strong>Database and function scope</strong><span>SQLite supports named values and explicit transactions; TXL functions currently require one return expression.</span></div></div></div></section><div class="cta-band"><div><h2>Try the full sample.</h2><p>AllFeatures demonstrates the current TXL preview APIs, UI, persistence, media, and compiler features.</p></div><a class="button" href="https://github.com/realTimexo/TXL-framework/tree/main/Examples/AllFeatures">Browse AllFeatures <span aria-hidden="true">→</span></a></div></main>
-<footer class="site-footer"><div class="wrap footer-row"><div>TXL · Timexo Language · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TXL Features | Language, Async, Sockets and Runtime APIs</title>
+<meta name="description" content="Explore TXL 0.10: native WPF controls, JSON state, functions and imports, SQLite, HTTP, timers, async/await routines, background workers, TCP/UDP sockets, YouTube embeds and honest current limits.">
+<meta name="keywords" content="TXL features, TXL async await, TXL TCP UDP sockets, TXL workers, native WPF controls, TXL compiler, Windows app language">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://txl.wuaze.com/features.html">
+<link rel="icon" type="image/png" href="/assets/txl-logo.png">
+<link rel="stylesheet" href="/assets/site.css">
+<script defer src="/assets/site.js"></script>
+<meta property="og:type" content="website">
+<meta property="og:title" content="TXL 0.10 Features and Current Limits">
+<meta property="og:description" content="A practical map of the TXL 0.10 language, async routines, workers, sockets, runtime APIs and Windows validation limits.">
+<meta property="og:url" content="https://txl.wuaze.com/features.html">
+<meta property="og:site_name" content="TXL">
+<meta property="og:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TXL: a small language for building native Windows apps.">
+<meta property="og:image:type" content="image/png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TXL 0.10 Features and Current Limits">
+<meta name="twitter:description" content="A practical map of the TXL 0.10 language, async routines, workers, sockets, runtime APIs and Windows validation limits.">
+<meta name="twitter:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"TXL Features","description":"Explore TXL 0.10 controls, custom functions, JSON state, safe file operations, HTTP, timers, SQLite, async routines, workers, sockets and current limits.","url":"https://txl.wuaze.com/features.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"TXL","url":"https://txl.wuaze.com/"},"publisher":{"@type":"Organization","name":"TXL / Timexo","url":"https://txl.wuaze.com/"}}</script>
+</head>
+<body>
+<header class="site-header"><div class="wrap nav-row"><a class="brand" href="/" aria-label="TXL home"><img src="/assets/txl-logo.png" alt="" width="37" height="37"><span>TXL<small>Timexo Language</small></span></a><button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button><nav class="nav-links" id="primary-nav" data-nav aria-label="Primary navigation"><a href="/docs/">Language</a><a href="/features.html" aria-current="page">What it does</a><a href="/getting-started.html">Get started</a><a href="/blogs/">Journal</a><a class="nav-cta" href="https://github.com/realTimexo/TXL-framework">View source</a></nav></div></header>
+<main class="wrap">
+<section class="page-hero">
+<div class="eyebrow">Features / TXL 0.10.0</div>
+<h1>Simple syntax, native output.</h1>
+<p>TXL compiles a compact, line-oriented source file into a Windows WPF app on .NET 9. Version 0.10 adds async/await routines, background workers and TCP/UDP sockets to the existing controls, state, SQLite and HTTP actions. This page lists what works today and, at the end, what does not.</p>
+</section>
+
+<section class="section" style="border-top:0;padding-top:8px">
+<div class="grid">
+<article class="card reveal"><span class="number">LANGUAGE</span><h3>Window and layout</h3><p>Window title, icon, size and mode; vertical, horizontal and fixed Canvas layout; style sections with classes.</p></article>
+<article class="card reveal"><span class="number">CONTROLS</span><h3>Desktop interface</h3><p>Text, headlines, buttons, inputs, checkboxes, lists, images, video, HTML embeds, separators and spacing.</p></article>
+<article class="card reveal"><span class="number">STATE</span><h3>Persistent data</h3><p>String state plus JSON arrays and objects, saved atomically to a per-user JSON file.</p></article>
+<article class="card reveal"><span class="number">ACTIONS</span><h3>Local and web APIs</h3><p>Dialogs, app-data files, HTTP GET and POST, timers, and SQLite with named parameters and transactions.</p></article>
+<article class="card reveal"><span class="number">NEW IN 0.10</span><h3>Async and concurrency</h3><p>async routines, await, start, awaitAll, awaitAny, timeout, parallel, try/catch/finally and background workers.</p></article>
+<article class="card reveal"><span class="number">NEW IN 0.10</span><h3>Sockets</h3><p>TCP client and server, UDP send and receive. Loopback by default, an explicit <code>lan</code> scope opens the network.</p></article>
+</div>
+</section>
+
+<div class="content-layout">
+<nav class="toc" aria-label="On this page">
+<a href="#language">Language and layout</a>
+<a href="#controls">Controls</a>
+<a href="#state">State and data</a>
+<a href="#functions">Functions and imports</a>
+<a href="#actions">Actions</a>
+<a href="#async">Async routines</a>
+<a href="#workers">Background workers</a>
+<a href="#sockets">TCP and UDP sockets</a>
+<a href="#media">Media and embeds</a>
+<a href="#tooling">VS Code and CLI</a>
+<a href="#limits">Current limits</a>
+</nav>
+<article class="prose">
+
+<h2 id="language">Language and layout</h2>
+<p>A TXL file is a list of statements, one per line. A trailing <code>(</code> opens a block and a standalone <code>)</code> closes it; indentation is only for readability. A <code>#</code> starts a comment, except where it begins a hexadecimal color after <code>=</code> or <code>:</code>. The compiler reports the file, line, column, a source excerpt and a hint for every syntax error, and <code>txl --check</code> runs that validation without building anything.</p>
+<pre><code>window (
+  title: Reading List
+  size: 1100x760
+  mode: normal
+)
+
+style (
+  main:
+    font = Segoe UI
+    background = #0F172A
+    color = #E2E8F0
+  button:
+    background = #2563EB
+    color = #FFFFFF
+    radius = 10
+    padding = 10
+)
+
+group = home (
+  layout = vertical
+  text.headline = Hello TXL
+  text = A small language, a native window.
+  button = Say hello
+  action = alert("Hello from a native message box.")
+)</code></pre>
+<ul>
+<li><strong>Window.</strong> Title, icon, <code>WIDTHxHEIGHT</code> size (200-7680 by 150-4320) and one of normal, maximized, fullscreen or borderless. Omitted values fall back to <code>info.json</code>.</li>
+<li><strong>Layout.</strong> A <code>group</code> arranges children <code>vertical</code> or <code>horizontal</code>; <code>position = x18 y3</code> places an element on a fixed Canvas.</li>
+<li><strong>Styles.</strong> A <code>style (</code> block defines the main window plus named classes such as <code>button</code> or <code>card</code>. Supported properties include font, color, background, size, weight, padding, margin, alignment, radius, border or stroke, and shadow.</li>
+<li><strong>Compile-time values.</strong> <code>set = name:value</code> stores a value at build time, <code>${name}</code> inserts it, and <code>if</code>/<code>else</code>, <code>for = item in collection</code>, <code>repeat = N</code> (at most 1,000) and <code>component</code> blocks expand during compilation.</li>
+<li><strong>Multi-page apps.</strong> A button can navigate to another compiled <code>.txl</code> file, and Back history works.</li>
+</ul>
+
+<h2 id="controls">Controls</h2>
+<div class="feature-list">
+<div class="feature-row"><strong>text</strong><span>Plain text, or <code>text.headline</code> and <code>text.headline1</code> to <code>text.headline5</code>. Follow it with <code>bind = key</code> to show a live state value.</span></div>
+<div class="feature-row"><strong>button</strong><span>Click, hover and keydown actions, rounded corners, border and shadow, and a deterministic background template.</span></div>
+<div class="feature-row"><strong>input</strong><span>A text box bound to state with <code>bind = key</code>. Keyboard actions can filter a key such as Enter and do not replace normal typing.</span></div>
+<div class="feature-row"><strong>checkbox</strong><span>Reads and writes a state value with <code>bind</code>.</span></div>
+<div class="feature-row"><strong>list</strong><span>A persistent task list with add, check, uncheck and remove.</span></div>
+<div class="feature-row"><strong>image, video</strong><span>Local project files or HTTP(S) URLs. Images keep their proportions when sized.</span></div>
+<div class="feature-row"><strong>html, embed</strong><span>Trusted inline HTML, a project HTML file or a web page in an Edge WebView2 control.</span></div>
+<div class="feature-row"><strong>line, space</strong><span>A separator and vertical spacing.</span></div>
+</div>
+
+<h2 id="state">State and data</h2>
+<p><code>state = key:initial-value</code> declares a runtime value that the app can change while it is open. State is written to a JSON file under <code>%LocalAppData%\TXL\&lt;AppName&gt;</code>; a saved value replaces the declared initial one on the next launch. State can hold plain strings or JSON arrays and objects.</p>
+<pre><code>state = visitor:Ada
+state = names:["Ada"]
+state = profile:{}
+
+input = Type a name
+bind = visitor
+
+button = Add to list
+action = arrayAdd(names,${visitor})
+button = Remember the city
+action = objectSet(profile,city,London)
+
+text = Hello,
+text = Ada
+bind = visitor</code></pre>
+<p>Array actions are <code>arrayAdd</code>, <code>arrayGet</code> and <code>arrayRemove</code>; object actions are <code>objectSet</code>, <code>objectGet</code> and <code>objectRemove</code>. Values that contain commas can be quoted, and nested brackets, braces and quotes are respected by the argument parser. Since 0.10 the state store is thread-safe, so background routines and the UI can update it concurrently, and saves are debounced and written atomically so a crash cannot leave a half-written file.</p>
+
+<h2 id="functions">Functions and imports</h2>
+<p><code>import = modules/name.txl</code> loads a project-relative library before the page is parsed. Libraries may define functions, components, styles and actions. Paths must end in <code>.txl</code>, may not traverse with <code>..</code> or follow symbolic links, and cycles or missing files are errors.</p>
+<pre><code># modules/text.txl
+function = welcome(name) (
+  return = Hello, ${name}!
+)
+
+# main.txl
+import = modules/text.txl
+set = welcomeText:welcome(Ada)
+text = ${welcomeText}</code></pre>
+<p>Functions take parameters and return one expression. They can be called in a compile-time value or at runtime with <code>call = double,21,result</code>. Compile-time recursion is limited to a depth of 32. For multi-step logic with loops, waiting and error handling, use <a href="#async">async routines</a> instead.</p>
+
+<h2 id="actions">Actions</h2>
+<p>An action is attached to the preceding control as <code>action = name(args)</code>, or grouped by class inside an <code>actions (</code> block. Since 0.10, the actions of one click run strictly in order and each waits for the previous one to finish, even when it is asynchronous. The compiler also checks every action name and argument count at build time, so a typo is a compile error instead of a silent no-op at runtime.</p>
+<div class="feature-list">
+<div class="feature-row"><strong>Dialogs</strong><span><code>alert</code>, <code>success</code>, a Yes/No <code>confirm</code>, and <code>prompt(state,title)</code> for a single text answer. These are simple native message boxes.</span></div>
+<div class="feature-row"><strong>State</strong><span><code>set</code>, <code>append</code>, <code>clear</code>, <code>toggle</code>, <code>math(add|subtract|multiply|divide,...)</code>, arrays and objects.</span></div>
+<div class="feature-row"><strong>Files</strong><span><code>fileWrite</code>, <code>fileAppend</code>, <code>fileRead</code>, <code>fileDelete</code>, confined to the app's data folder. Absolute paths, traversal and symbolic links are rejected. Inside async code they no longer block the window.</span></div>
+<div class="feature-row"><strong>HTTP</strong><span><code>httpGet</code> and <code>httpPost</code> (JSON body) store the response text in state. Only absolute HTTP(S) URLs are accepted and requests time out after 30 seconds.</span></div>
+<div class="feature-row"><strong>Timers</strong><span><code>timerStart = clock,1000,seconds,increment</code> and <code>timerStop = clock</code>; 50 ms to 24 hours, stopped when the window closes.</span></div>
+<div class="feature-row"><strong>SQLite</strong><span><code>dbExecute</code>, <code>dbQuery</code>, <code>dbScalar</code> with named parameters, and <code>dbBegin</code>, <code>dbCommit</code>, <code>dbRollback</code>. Database files live in the app data folder. Queries return a JSON array of row objects.</span></div>
+<div class="feature-row"><strong>Links and pages</strong><span><code>open</code> accepts HTTP(S) and <code>mailto:</code> links only; navigation actions switch compiled pages.</span></div>
+</div>
+<pre><code>actions (
+  saveBoth(click):
+    dbBegin = app.db
+    dbExecute = app.db,"INSERT INTO people(name) VALUES ($name)",name,userName
+    dbExecute = app.db,"INSERT INTO audit(note) VALUES ($note)",note,auditText
+    dbCommit = app.db
+  load(click):
+    try = httpGet(https://api.example.org/data,response),error
+)</code></pre>
+<p>SQL values are always passed as bound data, never spliced into the statement. An unclosed transaction is rolled back when the window closes. The runtime error form <code>try = action(...),errorState</code> stores a failure message instead of opening the default error dialog. In 0.10 the database and file actions are non-blocking: they run off the UI thread, so a slow query no longer freezes the window.</p>
+
+<h2 id="async">New in 0.10: async routines</h2>
+<p>An <code>async</code> routine is a named block of statements that can wait without blocking the interface. Declare it with <code>async = name(params) (</code>, call it from a button like any action, and use <code>await</code> to wait for another routine and capture its <code>return</code> value.</p>
+<pre><code>state = log:
+state = serverPort:0
+onerror = report
+
+async = report(message, source) (
+  append = log,[error in ${source}] ${message} ·
+)
+
+# One connection = one task. The handler runs once per client.
+async = echo(conn, remote) (
+  try (
+    while = true (
+      tcpReadLine = conn,line
+      tcpSendLine = conn,echo: ${line}
+    )
+  ) catch = ignored (
+    # The client hung up: the normal way a connection ends.
+  ) finally (
+    tcpClose = conn
+  )
+)
+
+async = startDemo() (
+  tcpListen = server,0,echo
+  tcpPort = server,serverPort
+  append = log,echo server on 127.0.0.1:${serverPort} ·
+)</code></pre>
+<p>The routine <code>echo</code> above is a TCP connection handler: the runtime starts it in its own task for every client. <code>onerror = report</code> names the one global handler that receives any error nobody caught, with the message and a source label such as <code>worker tick</code> or <code>handler echo</code>, instead of losing it.</p>
+<pre><code>async = askServer(text) (
+  let = answer,
+  tcpConnect = c,127.0.0.1,${serverPort},3000
+  tcpSendLine = c,${text}
+  tcpReadLine = c,answer,3000
+  tcpClose = c
+  return = ${answer}
+)
+
+# Three requests at the same time; awaitAll waits for all of them.
+async = sendThree() (
+  start = askServer(one) as a
+  start = askServer(two) as b
+  start = askServer(three) as c
+  awaitAll = a,b,c
+  await = a into ra
+  await = b into rb
+  await = c into rc
+  append = log,parallel replies: ${ra} | ${rb} | ${rc} ·
+)
+
+async = sendHello() (
+  try (
+    timeout = 5000 (
+      await = askServer(Hello from TXL) into answer
+      append = log,server answered: ${answer} ·
+    )
+  ) catch = problem (
+    append = log,request failed: ${problem} ·
+  )
+)</code></pre>
+<div class="feature-list">
+<div class="feature-row"><strong>await = routine(args) into var</strong><span>Runs the routine, waits for it, and stores its <code>return</code> value. <code>await = handle into var</code> waits for a started task.</span></div>
+<div class="feature-row"><strong>start = routine(args) as handle</strong><span>Starts a routine concurrently and returns at once. Without <code>as handle</code> it is fire-and-forget, and its errors go to <code>onerror</code>.</span></div>
+<div class="feature-row"><strong>awaitAll, awaitAny</strong><span><code>awaitAll = a,b,c</code> waits for every task and rethrows the first failure. <code>awaitAny = a,b,winner</code> returns when the first one finishes and names it.</span></div>
+<div class="feature-row"><strong>cancel, taskStatus</strong><span><code>cancel = handle</code> requests cancellation; <code>taskStatus = handle,state</code> reports running, completed, failed or cancelled.</span></div>
+<div class="feature-row"><strong>timeout = ms ( ... )</strong><span>Cancels the block after the given milliseconds and raises a timeout error you can catch.</span></div>
+<div class="feature-row"><strong>parallel ( ... )</strong><span>Runs each statement in the block concurrently and waits for all of them; if one fails, the others are cancelled.</span></div>
+<div class="feature-row"><strong>try / catch / finally, throw</strong><span><code>) catch = name (</code> receives the error message; <code>finally</code> always runs, even on cancellation. <code>throw = message</code> raises an error.</span></div>
+<div class="feature-row"><strong>Control flow</strong><span><code>if</code>/<code>else</code>, <code>while</code>, <code>for = item in [a,b,c]</code>, <code>repeat</code>, <code>break</code>, <code>continue</code>, <code>return</code> and <code>let = name,value</code> for local variables.</span></div>
+<div class="feature-row"><strong>delay, run</strong><span><code>delay = ms</code> pauses without blocking; <code>run = routine,args</code> calls a routine by name.</span></div>
+</div>
+<p>The full reference with edge cases is on the <a href="/docs/async-and-networking.html">async and networking page</a>.</p>
+
+<h2 id="workers">Background workers</h2>
+<p>A worker is a named background task with its own inbox, for work that should keep running while the user clicks around. <code>workerStart = name,routine(args)</code> runs a routine once; <code>workerEvery = name,ms,routine()</code> repeats it on a timer (10 ms to 24 hours) and skips a run if the previous one is still going. Unlike <code>timerStart</code>, which ticks on the UI thread, workers run on the thread pool.</p>
+<pre><code># Repeats every second on a background thread; the UI never waits for it.
+async = tick() (
+  math = add,${ticks},1,ticks
+)
+
+async = startClock() (
+  workerEvery = clock,1000,tick()
+)
+
+# A worker that processes messages posted by the UI.
+async = jobs() (
+  while = true (
+    workerReceive = job,5000,got
+    if = got == true (
+      append = log,processed ${job} ·
+    )
+  )
+)
+async = startJobs() (
+  workerStart = jobWorker,jobs()
+  workerPost = jobWorker,resize-images
+)
+async = stopAll() (
+  workerStop = clock
+  workerStop = jobWorker
+)</code></pre>
+<p>Other worker actions are <code>workerPost = name,message</code> to send text to a worker, <code>workerReceive = var,timeoutMs,okVar</code> to read it inside the worker, <code>workerStop = name</code> to cancel it and <code>workerJoin = name,resultVar</code> to wait until it finishes. At most 64 workers can exist and each inbox holds 1,000 messages.</p>
+
+<h2 id="sockets">TCP and UDP sockets</h2>
+<p>TXL apps can talk over the network with a handful of actions. Connections are identified by a name you choose, and the same name is used for later reads, writes and closing.</p>
+<div class="feature-list">
+<div class="feature-row"><strong>TCP client</strong><span><code>tcpConnect = c,host,port,timeoutMs</code>, <code>tcpSendLine = c,text</code>, <code>tcpReadLine = c,var,timeoutMs</code> (plus <code>tcpSend</code> and <code>tcpReceive</code> for raw chunks), <code>tcpClose = c</code>.</span></div>
+<div class="feature-row"><strong>TCP server</strong><span><code>tcpListen = server,port,handlerRoutine</code> starts a task per connection. Port 0 picks a free port and <code>tcpPort = server,var</code> reads it. Without a handler, <code>tcpAccept = server,conn,timeoutMs</code> waits for a client. <code>tcpStop = server</code> stops listening.</span></div>
+<div class="feature-row"><strong>UDP</strong><span><code>udpBind = id,port,handler</code>, <code>udpSend = id,host,port,text</code>, <code>udpReceive = id,text,from,timeoutMs</code> and <code>udpClose = id</code>.</span></div>
+</div>
+<div class="callout warning"><strong>Local by default.</strong> Listeners bind to the loopback address, so only programs on the same PC can reach them. To accept traffic from other machines you must add the <code>lan</code> scope explicitly, as in <code>tcpListen = server,9000,echo,lan</code>. At most 64 sockets can be open at once, a single TCP line or message is limited to 1 MiB, and a UDP datagram to 65,507 bytes.</div>
+
+<h2 id="media">Media, HTML and YouTube embeds</h2>
+<p>Local media paths are copied into the generated <code>content</code> folder beside the executable and HTTP(S) URLs are accepted. Codec support for video comes from WPF and Windows, not from TXL. <code>html = "..."</code> and <code>embed = "..."</code> render trusted markup with Microsoft Edge WebView2; the WebView2 Runtime must be installed, and if it is missing the app shows an installation link.</p>
+<pre><code>html = "&lt;iframe width='640' height='360' src='https://www.youtube.com/embed/VIDEO_ID'&gt;&lt;/iframe&gt;"</code></pre>
+<p>YouTube refuses to play in a page that sends no referrer, which used to show the "player configuration error 153". Since 0.10, embedded HTML is served from a virtual https host named <code>txl.app</code>, and every iframe receives a referrer policy and the permissions YouTube needs, so that error no longer appears. Only embed content you trust; the page runs in a real browser engine.</p>
+
+<h2 id="tooling">VS Code, CLI and uninstall</h2>
+<ul>
+<li><strong>VS Code extension.</strong> TextMate highlighting (including HTML inside <code>html =</code> values), snippets, type-specific completion, hover help, formatting, a file icon theme and a native preview command.</li>
+<li><strong>CLI.</strong> <code>txl --check</code>, <code>--preview</code>, <code>--build</code>, <code>--update</code> and <code>--version</code>. A build now cleans the generated content folder first, so deleted assets do not linger in the output.</li>
+<li><strong>Uninstall.</strong> <code>txl --uninstall</code> removes the tool, its per-user data and its PATH entries. Add <code>--dry-run</code> to preview, <code>--yes</code> to skip the prompt and <code>--remove-sdk</code> to remove a .NET SDK that the TXL installer put there. See <a href="/downloads.html#uninstall">Downloads</a> for details.</li>
+</ul>
+
+<h2 id="limits">Current limits</h2>
+<p>TXL is a young language, and this is what it does not do or cannot yet promise.</p>
+<div class="feature-list">
+<div class="feature-row"><strong>Windows validation</strong><span>The compiler and tests run on Linux, but the generated WPF output could only be compile-checked there. Appearance, keyboard routing, codecs, WebView2 and the updater need real Windows checks, and bugs may remain.</span></div>
+<div class="feature-row"><strong>No hot reload</strong><span>Changes need a new check, preview or build.</span></div>
+<div class="feature-row"><strong>No embedded preview</strong><span>The preview opens a separate native WPF window, not a panel inside VS Code.</span></div>
+<div class="feature-row"><strong>Fixed positioning</strong><span><code>position = x18 y3</code> is Canvas placement, not responsive layout. Gradients and theme switching are not implemented.</span></div>
+<div class="feature-row"><strong>Not reactive</strong><span>Compile-time <code>for</code>, <code>repeat</code>, <code>if</code> and components expand when the app is built, not while it runs. Use state and <code>bind</code> for values that change.</span></div>
+<div class="feature-row"><strong>Functions are small</strong><span>A function has one return expression. Use async routines for anything longer.</span></div>
+<div class="feature-row"><strong>Sockets are plain</strong><span>No TLS, no IPv6 for UDP, no custom protocols beyond text lines and chunks. Treat anything you accept from the network as untrusted input.</span></div>
+<div class="feature-row"><strong>Windows only to run</strong><span>Generated apps are Windows x64 WPF apps. The .NET 9 SDK is needed to build, not to run the result.</span></div>
+</div>
+
+<div class="page-end">Next: <a href="/docs/async-and-networking.html">async and networking reference</a>, <a href="/getting-started.html">getting started</a>, or <a href="/downloads.html">download and install TXL</a>.</div>
+</article>
+</div>
+
+<div class="cta-band reveal"><div><h2>Try the async demo.</h2><p>AsyncNetwork starts a local echo server and a background worker, and sends requests to it without freezing the window.</p></div><a class="button" href="https://github.com/realTimexo/TXL-framework/tree/main/Examples/AsyncNetwork">Browse AsyncNetwork <span aria-hidden="true">→</span></a></div>
+</main>
+
+<footer class="site-footer"><div class="wrap footer-row"><div>TXL · Timexo Language · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer>
+</body>
+</html>

@@ -2,6 +2,23 @@
 
 Notable changes to TXL are recorded here. Versions follow semantic versioning where practical. The release page contains distributable packages and release-specific installation links.
 
+## [0.10.0] — 2026-11-28
+
+### Added
+
+- User-written `async` routines with `await`, `start`/`awaitAll`/`awaitAny`/`cancel`, `timeout`, `parallel`, `try/catch/finally`, `throw`, loops and `onerror`.
+- Background workers (`worker`, `workerEvery`, `workerPost/Receive/Stop/Join`) and TCP/UDP sockets (loopback by default, handle and size limits).
+- `txl --uninstall` (`--dry-run`, `--yes`, `--remove-sdk`) for a complete, clean removal.
+- Compile-time validation of action names and argument counts; `Examples/AsyncNetwork`.
+
+### Fixed
+
+- HTTP, SQLite and file actions no longer block the UI thread; actions in a click now run strictly in sequence.
+- Thread-safe state with debounced, atomic saves; cleaner shutdown.
+- YouTube/iframe "player configuration error 153": HTML is served from a virtual https host with a referrer policy.
+- Stale files no longer linger in the generated content folder.
+- Website pages expanded; `.reveal` content can no longer stay invisible.
+
 ## [0.9.0] — 2026-11-27
 
 ### Added

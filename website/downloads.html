@@ -1,16 +1,159 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>TXL Releases and Downloads | Compiler and VS Code</title>
-<meta name="description" content="Find the TXL compiler, Windows example builds, VS Code extension, and release notes. Downloads are served from the official GitHub Releases page.">
-<meta name="keywords" content="TXL downloads, TXL releases, TXL VS Code extension, TXL CLI, WPF compiler">
-<meta name="robots" content="index,follow"><link rel="canonical" href="https://txl.wuaze.com/downloads.html">
-<link rel="icon" type="image/png" href="/assets/txl-logo.png"><link rel="stylesheet" href="/assets/site.css"><script defer src="/assets/site.js"></script>
-<meta property="og:type" content="website"><meta property="og:title" content="TXL Releases and Downloads"><meta property="og:description" content="Compiler packages, VS Code extension releases, and Windows example builds from GitHub."><meta property="og:url" content="https://txl.wuaze.com/downloads.html"><meta property="og:site_name" content="TXL"><meta property="og:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
-<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="TXL: a small language for building native Windows apps."><meta property="og:image:type" content="image/png">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="TXL Releases and Downloads"><meta name="twitter:description" content="Compiler packages, VS Code extension releases, and Windows example builds from GitHub."><meta name="twitter:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"TXL Releases and Downloads","description":"Find the TXL compiler, Windows example builds, VS Code extension, and release notes. Downloads are served from the official GitHub Releases page.","url":"https://txl.wuaze.com/downloads.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"TXL","url":"https://txl.wuaze.com/"},"publisher":{"@type":"Organization","name":"TXL / Timexo","url":"https://txl.wuaze.com/"}}</script>
-</head><body><header class="site-header"><div class="wrap nav-row"><a class="brand" href="/" aria-label="TXL home"><img src="/assets/txl-logo.png" alt="" width="37" height="37"><span>TXL<small>Timexo Language</small></span></a><button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button><nav class="nav-links" id="primary-nav" data-nav aria-label="Primary navigation"><a href="/docs/">Language</a><a href="/features.html">What it does</a><a href="/getting-started.html">Get started</a><a href="/blogs/">Journal</a><a class="nav-cta" href="https://github.com/realTimexo/TXL-framework">View source</a></nav></div></header>
-<main class="wrap"><section class="page-hero"><div class="eyebrow">Downloads / GitHub Releases</div><h1>Packages, tags, and release notes.</h1><p>TXL release files are attached to GitHub Releases so the compiler installer and VS Code extension use one authoritative download source. This page keeps a useful static record and refreshes the visible release feed from the public GitHub API when available.</p></section><section class="section" style="border-top:0;padding-top:5px"><div class="release-card"><header><time datetime="2026-11-27">27 November 2026</time><span class="release-badge">v0.9.0 stable</span></header><h2>Latest published release</h2><p>TXL <a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.9.0">v0.9.0</a> is the latest stable release and is installed by the official installer or <code>txl --update</code>. The preview builds remain available for testing and are not selected by <code>txl --update</code>.</p></div><div data-release-feed aria-live="polite"><article class="release-card"><header><span>Published version and release details</span><a href="https://github.com/realTimexo/TXL-framework/releases">Open GitHub Releases ↗</a></header><p>Release notes and downloadable package assets are hosted in the TXL GitHub repository.</p></article></div><p><a class="button" href="https://github.com/realTimexo/TXL-framework/releases">View all GitHub releases</a></p></section>
-<section class="section"><div class="feature-line"><div><div class="eyebrow">Choose the package</div><h2>What each release contains.</h2><p class="section-intro">The installer and <code>txl --update</code> track the latest stable release. Install preview builds into a separate tool path so they do not replace your stable compiler.</p></div><div class="feature-list"><div class="feature-row"><strong>Txl.Cli NuGet tool</strong><span>Install the compiler as a per-user .NET global tool named `txl`.</span></div><div class="feature-row"><strong>VS Code `.vsix`</strong><span>Install with “Extensions: Install from VSIX...” and use the compiler for preview.</span></div><div class="feature-row"><strong>Windows x64 example ZIP</strong><span>Includes the AllFeatures app and its `content` assets; extract the complete folder before running.</span></div></div></div></section><div class="callout warning">The CLI needs the .NET 9 SDK to build TXL projects. The generated Windows app is self-contained; project assets such as video and images remain beside the executable.</div></main>
-<footer class="site-footer"><div class="wrap footer-row"><div>TXL · Timexo Language · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer></body></html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TXL Downloads | Install, Update and Uninstall</title>
+<meta name="description" content="Install TXL 0.10 on Windows, update with txl --update, verify a release package, uninstall with txl --uninstall, and find the VS Code extension and example builds on GitHub Releases.">
+<meta name="keywords" content="TXL downloads, install TXL, txl --update, txl --uninstall, TXL releases, TXL VS Code extension, TXL CLI">
+<meta name="robots" content="index,follow">
+<link rel="canonical" href="https://txl.wuaze.com/downloads.html">
+<link rel="icon" type="image/png" href="/assets/txl-logo.png">
+<link rel="stylesheet" href="/assets/site.css">
+<script defer src="/assets/site.js"></script>
+<meta property="og:type" content="website">
+<meta property="og:title" content="TXL Downloads, Install, Update and Uninstall">
+<meta property="og:description" content="How to install, update, verify and uninstall the TXL compiler and VS Code extension, with a live release feed from GitHub.">
+<meta property="og:url" content="https://txl.wuaze.com/downloads.html">
+<meta property="og:site_name" content="TXL">
+<meta property="og:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="TXL: a small language for building native Windows apps.">
+<meta property="og:image:type" content="image/png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="TXL Downloads, Install, Update and Uninstall">
+<meta name="twitter:description" content="How to install, update, verify and uninstall the TXL compiler and VS Code extension, with a live release feed from GitHub.">
+<meta name="twitter:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebPage","name":"TXL Releases and Downloads","description":"Install, update, verify and uninstall the TXL compiler, plus the VS Code extension and Windows example builds from GitHub Releases.","url":"https://txl.wuaze.com/downloads.html","inLanguage":"en","isPartOf":{"@type":"WebSite","name":"TXL","url":"https://txl.wuaze.com/"},"publisher":{"@type":"Organization","name":"TXL / Timexo","url":"https://txl.wuaze.com/"}}</script>
+</head>
+<body>
+<header class="site-header"><div class="wrap nav-row"><a class="brand" href="/" aria-label="TXL home"><img src="/assets/txl-logo.png" alt="" width="37" height="37"><span>TXL<small>Timexo Language</small></span></a><button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button><nav class="nav-links" id="primary-nav" data-nav aria-label="Primary navigation"><a href="/docs/">Language</a><a href="/features.html">What it does</a><a href="/getting-started.html">Get started</a><a href="/blogs/">Journal</a><a class="nav-cta" href="https://github.com/realTimexo/TXL-framework">View source</a></nav></div></header>
+<main class="wrap">
+<section class="page-hero">
+<div class="eyebrow">Downloads / GitHub Releases</div>
+<h1>Install, update, verify, remove.</h1>
+<p>TXL release files are attached to GitHub Releases, so the installer, <code>txl --update</code> and the VS Code extension all use one authoritative download source. This page explains each step and keeps a live release list below.</p>
+</section>
+
+<section class="section" style="border-top:0;padding-top:5px">
+<div class="release-card">
+<header><time datetime="2026-11-28">28 November 2026</time><span class="release-badge">v0.10.0 stable</span></header>
+<h2>Latest published release</h2>
+<p>TXL <a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.10.0">v0.10.0</a> adds async/await routines, background workers, TCP and UDP sockets, <code>txl --uninstall</code> and the YouTube error 153 fix. It is installed by the official installer or <code>txl --update</code>. Preview builds are for testing and are never selected by <code>txl --update</code>. See the <a href="/changelog.html">changelog</a> for the full list.</p>
+</div>
+<div data-release-feed aria-live="polite">
+<article class="release-card"><header><span>Published version and release details</span><a href="https://github.com/realTimexo/TXL-framework/releases">Open GitHub Releases ↗</a></header><p>Release notes and downloadable package assets are hosted in the TXL GitHub repository. If this list does not refresh, GitHub may be rate-limiting the browser; the release page always has the full list.</p></article>
+</div>
+<p><a class="button" href="https://github.com/realTimexo/TXL-framework/releases">View all GitHub releases</a></p>
+</section>
+
+<div class="content-layout">
+<nav class="toc" aria-label="On this page">
+<a href="#requirements">Requirements</a>
+<a href="#install">Install</a>
+<a href="#packages">What each release contains</a>
+<a href="#verify">Verify a release</a>
+<a href="#update">Update</a>
+<a href="#uninstall">Uninstall</a>
+<a href="#faq">FAQ</a>
+</nav>
+<article class="prose">
+
+<h2 id="requirements">Requirements</h2>
+<ul>
+<li><strong>Windows 10 or 11, x64.</strong> Generated apps are Windows WPF apps. The compiler can check syntax on other systems, but only Windows can run and visually validate a build.</li>
+<li><strong>PowerShell</strong> to run the installer. Administrator rights are not required.</li>
+<li><strong>.NET 9 SDK</strong> to build projects. The installer detects it and, if it is missing, installs one into <code>%USERPROFILE%\.dotnet</code>. The runtime alone is not enough.</li>
+<li><strong>Internet access</strong> for the installer, for <code>txl --update</code>, and for the first build, which may restore the Windows Desktop reference packs from NuGet.</li>
+<li><strong>Edge WebView2 Runtime</strong> on machines that run apps using <code>html</code>, <code>embed</code> or YouTube. Most current Windows installations already have it.</li>
+<li><strong>VS Code</strong> is optional. Its preview command needs <code>txl</code> on VS Code's PATH.</li>
+</ul>
+
+<h2 id="install">Install the compiler</h2>
+<p>Open PowerShell and run the installer. It checks for a .NET 9 SDK, looks up the latest stable release, downloads <code>Txl.Cli.&lt;version&gt;.nupkg</code> from GitHub, verifies the SHA-256 digest that GitHub publishes for the asset, installs it as a per-user .NET global tool and adds <code>%USERPROFILE%\.dotnet\tools</code> to your user PATH.</p>
+<pre><code>$installer = Join-Path $env:TEMP 'install-txl.ps1'
+Invoke-WebRequest 'https://raw.githubusercontent.com/realTimexo/TXL-framework/main/Installer/install.ps1' -OutFile $installer
+powershell -NoProfile -ExecutionPolicy Bypass -File $installer</code></pre>
+<p>Then open a new terminal so the PATH change is picked up, and check the result:</p>
+<pre><code>txl --version
+dotnet --list-sdks
+txl --check C:\Projects\MyApp</code></pre>
+<p>"Global" means available to your Windows user from any folder. It is not a machine-wide installation. If the installer put a .NET SDK in your profile, it writes a marker so that <a href="#uninstall">the uninstaller</a> can tell it apart from an SDK you installed yourself.</p>
+<div class="callout"><strong>Next step.</strong> Follow <a href="/getting-started.html">Get started</a> to create a project and build your first app, or open the <a href="/docs/">language reference</a>.</div>
+
+<h2 id="packages">What each release contains</h2>
+<div class="feature-list">
+<div class="feature-row"><strong>Txl.Cli NuGet package</strong><span>The compiler as a .NET tool named <code>txl</code>. The installer and <code>txl --update</code> use it.</span></div>
+<div class="feature-row"><strong>install.ps1</strong><span>A versioned copy of the PowerShell installer. The command above fetches the one on the main branch.</span></div>
+<div class="feature-row"><strong>VS Code .vsix</strong><span>Install it with "Extensions: Install from VSIX..." for highlighting, snippets, completion, hover help and the preview command.</span></div>
+<div class="feature-row"><strong>Windows x64 example ZIP</strong><span>The AllFeatures app with its <code>content</code> folder. Extract the whole folder before running it.</span></div>
+<div class="feature-row"><strong>Source archive</strong><span>The repository at the release tag, for building from source.</span></div>
+</div>
+<p>To install a local package without the script, use <code>dotnet tool</code> directly:</p>
+<pre><code>dotnet tool install --global Txl.Cli --add-source C:\Downloads\txl
+dotnet tool update --global Txl.Cli --add-source C:\Downloads\txl</code></pre>
+<p>To build from a clone of the repository, install the .NET 9 SDK and run:</p>
+<pre><code>dotnet build .\TXL.slnx
+dotnet run --project .\Compiler\Txl.Cli -- --check .\Examples\AsyncNetwork
+dotnet run --project .\Compiler\Txl.Cli -- --build .\Examples\AsyncNetwork</code></pre>
+
+<h2 id="verify">Verify a release</h2>
+<p>The installer and the updater both refuse a package whose size or SHA-256 digest does not match what GitHub reports for the release asset, and the installer only accepts a download URL under the official release path of the repository. You can repeat the check by hand for any file you download:</p>
+<pre><code>Get-FileHash .\Txl.Cli.0.10.0.nupkg -Algorithm SHA256
+# Compare the lowercase hex value with the sha256 digest shown next to
+# the asset on the GitHub release page.</code></pre>
+<ol class="step-list">
+<li>Download the asset only from a link that starts with <code>https://github.com/realTimexo/TXL-framework/releases/download/</code>.</li>
+<li>Compute its SHA-256 and compare it with the digest on the release page.</li>
+<li>After installing, run <code>txl --version</code>. It should print the version of the release you chose.</li>
+</ol>
+<div class="callout warning">Releases are built by a GitHub Actions workflow that rejects mismatched compiler and extension versions before packaging. Verify what you download yourself if you obtain files from anywhere other than the official release page.</div>
+
+<h2 id="update">Update</h2>
+<p>Run this from any folder:</p>
+<pre><code>txl --update
+txl --version</code></pre>
+<p><code>txl --update</code> asks GitHub for the latest stable release, downloads the package, checks its size and SHA-256 digest and runs <code>dotnet tool update</code>. It needs internet access and an existing global TXL installation. Preview releases are never chosen. If you still have 0.6.0 or earlier, those versions do not know <code>--update</code>; run the installer above once instead.</p>
+<p>If an update fails with an access-denied error on <code>.dotnet\tools\.store\txl.cli</code>, close TXL and VS Code terminals and try again; the <a href="/getting-started.html#update">Get started</a> page and the repository's Windows guide describe the isolated per-user fallback.</p>
+
+<h2 id="uninstall">Uninstall</h2>
+<p>TXL 0.10 can remove itself:</p>
+<pre><code>txl --uninstall --dry-run     # list what would be removed, change nothing
+txl --uninstall               # ask for confirmation, then remove
+txl --uninstall --yes         # no prompt (needed in scripts)
+txl --uninstall --yes --remove-sdk</code></pre>
+<p>The command first prints every step it plans to take. It then asks you to type <code>yes</code>, unless you pass <code>--yes</code>. When input is redirected, for example in a script, it refuses to continue without <code>--yes</code>. Use <code>--dry-run</code> first if you want to see the plan only.</p>
+<ul>
+<li><strong>Removed:</strong> the VS Code extension (when the <code>code</code> command is on PATH), the global <code>Txl.Cli</code> tool, the <code>txl</code> command shim and tool store, the per-user <code>%USERPROFILE%\.txl</code> folder including any isolated installs, the cached Txl.Cli NuGet package, leftover installer and updater files in the temp folder, and the matching entries on your user PATH.</li>
+<li><strong>Kept:</strong> your TXL projects, their <code>dist</code> folders, and apps you built. Delete those yourself if you want them gone.</li>
+<li><strong>The .NET SDK is kept</strong> by default. With <code>--remove-sdk</code> it is removed only if the TXL installer put it there, which the uninstaller knows from the marker the installer wrote. An SDK you installed yourself is never touched, and the flag is reported as ignored.</li>
+<li><strong>Locked files on Windows.</strong> A running <code>txl.exe</code> locks its own folder, so those steps are handed to a small helper script that starts after <code>txl</code> exits. Give it a few seconds, then open a new terminal; <code>txl</code> will no longer be found.</li>
+</ul>
+
+<h2 id="faq">FAQ</h2>
+<h3>Do the people who run my app need TXL or .NET?</h3>
+<p>No. A build is a self-contained Windows x64 application. Only the developer machine needs the .NET 9 SDK. Distribute the whole output folder, because images, video and other assets live in its <code>content</code> subfolder.</p>
+<h3>Can I install on macOS or Linux?</h3>
+<p>The compiler can run there to check syntax with <code>txl --check</code>, but WPF apps cannot be run or previewed, and the supported install path is the Windows installer.</p>
+<h3>PowerShell says "txl is not recognized".</h3>
+<p>Open a new terminal, or restart VS Code, so the updated user PATH is loaded. Confirm that <code>%USERPROFILE%\.dotnet\tools</code> is on the user PATH.</p>
+<h3>The installer says a release or package is missing.</h3>
+<p>The release has probably not finished publishing, or the package asset was left out. Check the <a href="https://github.com/realTimexo/TXL-framework/releases">releases page</a> and try again later.</p>
+<h3>Can I keep a preview next to the stable version?</h3>
+<p>Yes. Install the preview package with <code>dotnet tool install --tool-path</code> into its own folder under <code>%USERPROFILE%\.txl\preview</code> and call that <code>txl.exe</code> by its full path. The stable command and <code>txl --update</code> stay untouched.</p>
+<h3>Does the installer need administrator rights?</h3>
+<p>No. Everything goes into your user profile and user PATH.</p>
+<h3>A YouTube embed in my app shows an error.</h3>
+<p>Update to 0.10 or later and rebuild: embedded HTML now loads from a virtual https host with a referrer policy, which removes "player configuration error 153". Also check that the WebView2 Runtime is installed.</p>
+<h3>Where do I report a problem?</h3>
+<p>Open an issue in the <a href="https://github.com/realTimexo/TXL-framework/issues">GitHub repository</a>. Include the output of <code>txl --version</code> and the full diagnostic text.</p>
+
+<div class="page-end">Continue with <a href="/getting-started.html">Get started</a>, the <a href="/features.html">feature overview</a> or the <a href="/changelog.html">changelog</a>.</div>
+</article>
+</div>
+</main>
+
+<footer class="site-footer"><div class="wrap footer-row"><div>TXL · Timexo Language · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer>
+</body>
+</html>

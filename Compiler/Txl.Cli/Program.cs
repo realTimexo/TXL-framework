@@ -11,6 +11,13 @@ if (command is "version" or "--version" or "-v")
     Console.WriteLine($"TXL {version.Split('+')[0]} (Timexo Language)");
     return 0;
 }
+if (command is "uninstall" or "--uninstall")
+{
+    var flags = args.Skip(1).Select(a => a.ToLowerInvariant()).ToList();
+    var unknown = flags.FirstOrDefault(f => f is not ("--dry-run" or "--yes" or "-y" or "--remove-sdk"));
+    if (unknown is not null) { Console.Error.WriteLine($"Unknown option for uninstall: {unknown}. Supported: --dry-run, --yes, --remove-sdk."); return 2; }
+    return Uninstaller.Run(new UninstallOptions(flags.Contains("--dry-run"), flags.Contains("--yes") || flags.Contains("-y"), flags.Contains("--remove-sdk")));
+}
 command = command switch { "--build" => "build", "--check" => "check", "--preview" => "preview", "--run" => "run", _ => command };
 if (command is not ("check" or "build" or "run" or "preview"))
 {
@@ -45,6 +52,7 @@ foreach (var pageFile in Directory.GetFiles(project, "*.txl", SearchOption.AllDi
     if (page.Program is not null) pagePrograms[relative] = page.Program;
 }
 if (!PrintDiagnostics(pageDiagnostics, project)) return 1;
+if (!PrintDiagnostics(ActionValidator.Validate(pagePrograms), project)) return 1;
 if (WindowCatalog.Settings.TryGetValue("icon", out var windowIcon) && !File.Exists(Path.Combine(project, windowIcon)))
 {
     PrintDiagnostics(new List<Diagnostic> { new(source, 1, 1, Severity.Error, $"Window icon '{windowIcon}' does not exist. Add the icon file under the project folder or change the path in the window block.") }, project);
@@ -72,6 +80,9 @@ try
             && !Path.GetExtension(file).Equals(".txl", StringComparison.OrdinalIgnoreCase)
             && name is not ("info.json" or "README.md" or "build.ps1" or "global.json");
     }).ToArray();
+    // Start from a clean content folder so files deleted from the project do not end up in the app.
+    var staleContent = Path.Combine(generated, "content");
+    if (Directory.Exists(staleContent)) Directory.Delete(staleContent, true);
     Directory.CreateDirectory(generated);
     foreach (var file in files)
     {
@@ -88,6 +99,7 @@ try
     await PackageRemoteFontsAsync(generated);
     File.WriteAllText(Path.Combine(generated, "Runtime.cs"), WpfEmitter.Emit(info, parsed.Program!, project, pagePrograms));
     File.WriteAllText(Path.Combine(generated, "GeneratedApp.csproj"), WpfEmitter.ProjectFile(info));
+    foreach (var (supportName, supportContent) in WpfEmitter.SupportFiles()) File.WriteAllText(Path.Combine(generated, supportName), supportContent);
     if (command == "preview")
     {
         if (!OperatingSystem.IsWindows())
@@ -261,5 +273,5 @@ static bool PrintDiagnostics(IEnumerable<Diagnostic> diagnostics, string project
 
 static void Help()
 {
-    Console.WriteLine("TXL — Timexo Language\nUsage: txl <command> [project]\n\nCommands (project defaults to the current folder):\n  txl --build [project]    Build a self-contained Windows x64 app\n  txl --check [project]    Check project metadata and TXL syntax\n  txl --preview [project]  Run a native WPF preview (Windows only)\n  txl --update             Install the latest published TXL CLI release\n  txl --version            Print installed compiler version\n  txl --help               Show this help\n\nAliases: txl build|check|preview|run|update [project]\n\nRequirements: .NET 9 SDK for building; internet access is required for --update; Windows is required to run or visually test WPF apps.");
+    Console.WriteLine("TXL — Timexo Language\nUsage: txl <command> [project]\n\nCommands (project defaults to the current folder):\n  txl --build [project]    Build a self-contained Windows x64 app\n  txl --check [project]    Check project metadata and TXL syntax\n  txl --preview [project]  Run a native WPF preview (Windows only)\n  txl --update             Install the latest published TXL CLI release\n  txl --uninstall          Completely remove TXL from this user account (options: --dry-run, --yes, --remove-sdk)\n  txl --version            Print installed compiler version\n  txl --help               Show this help\n\nAliases: txl build|check|preview|run|update|uninstall [project]\n\nRequirements: .NET 9 SDK for building; internet access is required for --update; Windows is required to run or visually test WPF apps.");
 }

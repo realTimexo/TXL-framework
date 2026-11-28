@@ -1,4 +1,3 @@
-document.documentElement.classList.add('js-motion');
 const menuButton = document.querySelector('[data-menu-toggle]');
 const menu = document.querySelector('[data-nav]');
 if (menuButton && menu) {
@@ -9,15 +8,29 @@ if (menuButton && menu) {
 }
 const year = document.querySelector('[data-current-year]');
 if (year) year.textContent = String(new Date().getFullYear());
-const revealItems = document.querySelectorAll('.reveal');
-if ('IntersectionObserver' in window && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-  const observer = new IntersectionObserver(entries => {
-    for (const entry of entries) {
-      if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); }
-    }
-  }, { threshold: 0.08 });
-  revealItems.forEach(item => observer.observe(item));
-} else revealItems.forEach(item => item.classList.add('is-visible'));
+// Scroll-reveal is progressive enhancement: content is visible by default and is only hidden while it is
+// below the fold, and every path (timeout, print, observer failure, reduced motion) makes it visible again.
+(function () {
+  const items = Array.from(document.querySelectorAll('.reveal'));
+  const showAll = () => items.forEach(item => item.classList.add('is-visible'));
+  try {
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!items.length || reduced || !('IntersectionObserver' in window)) { showAll(); return; }
+    const fold = window.innerHeight || document.documentElement.clientHeight || 0;
+    const pending = items.filter(item => item.getBoundingClientRect().top > fold);
+    items.forEach(item => { if (!pending.includes(item)) item.classList.add('is-visible'); });
+    if (!pending.length) return;
+    // Safety net first, so a later error can never leave text hidden.
+    window.setTimeout(showAll, 1500);
+    window.addEventListener('beforeprint', showAll);
+    const observer = new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); }
+      }
+    }, { threshold: 0.08 });
+    pending.forEach(item => { item.classList.add('reveal-pending'); observer.observe(item); });
+  } catch (error) { showAll(); }
+})();
 
 const releaseFeed = document.querySelector('[data-release-feed]');
 if (releaseFeed) {
