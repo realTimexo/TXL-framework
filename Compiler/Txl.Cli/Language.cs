@@ -382,7 +382,7 @@ public sealed class Parser
 
     private void ReadAsyncRoutine(string file, Token opening, string name, string parameterText)
     {
-        var parameters = parameterText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+        var parameters = parameterText.Trim().Length == 0 ? new List<string>() : parameterText.Split(',', StringSplitOptions.TrimEntries).ToList();
         if (parameters.Any(parameter => !Regex.IsMatch(parameter, @"^[A-Za-z_][\w]*$")) || parameters.Distinct(StringComparer.OrdinalIgnoreCase).Count() != parameters.Count)
             diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, "Async routine parameters must be unique identifiers separated by commas."));
         var body = ReadSteps(file, opening, name, 0, out var end, out _);
@@ -499,7 +499,7 @@ public sealed class Parser
             var call = Regex.Match(source, @"^([A-Za-z][\w-]*)\((.*)\)$", RegexOptions.Singleline);
             if (!m.Success && call.Success) m = call;
             if (!m.Success) { Error($"Cannot parse async routine statement: '{source}'. Use `action = arguments`, `action(arguments)`, or a control block such as `if = condition (`."); continue; }
-            var keyword = m.Groups[1].Value; var value = Unquote(m.Groups[2].Value.Trim());
+            var keyword = m.Groups[1].Value; var value = UnquoteSingle(m.Groups[2].Value.Trim());
             switch (keyword.ToLowerInvariant())
             {
                 case "return": step.Kind = "return"; step.Args = value; break;
@@ -743,6 +743,14 @@ public sealed class Parser
 
     private static bool IsKnownProperty(string name) => name.ToLowerInvariant() is "font" or "size" or "color" or "background" or "weight" or "radius" or "padding" or "margin" or "width" or "height" or "opacity" or "align" or "shadow" or "border" or "stroke" or "hover" or "cursor" or "layout" or "x" or "y" or "position";
 
+    /// <summary>Like <see cref="Unquote"/>, but leaves `"a","b"` alone: those outer quotes belong to two separate arguments.</summary>
+    private static string UnquoteSingle(string value)
+    {
+        value = value.Trim();
+        if (value.Length >= 2 && (value[0] == '"' || value[0] == '\'') && value[^1] == value[0] && value.IndexOf(value[0], 1, value.Length - 2) >= 0) return value;
+        return Unquote(value);
+    }
+
     private static string Unquote(string value)
     {
         value = value.Trim();
@@ -941,6 +949,8 @@ public static class ActionValidator
                 case "op": CheckCall(step.Name, TxlArgs.Split(step.Args), file, step.Line, where, diagnostics, Severity.Error); break;
                 case "start":
                 case "await":
+                    if (step.Kind == "start" && !TxlArgs.TryParseCall(step.Args, out _, out _))
+                        diagnostics.Add(new(file, step.Line, 1, Severity.Error, $"start needs a routine call such as `start = fetch(1) as job` (in {where})."));
                     if (TxlArgs.TryParseCall(step.Args, out var name, out var args))
                     {
                         // `await = handle` waits for a task; only calls are checked here.
@@ -980,7 +990,8 @@ public static class ActionValidator
             var reference = args[handlerIndex];
             if (name.Equals("tcpListen", StringComparison.OrdinalIgnoreCase) || name.Equals("udpBind", StringComparison.OrdinalIgnoreCase))
             {
-                if (reference.Equals("local", StringComparison.OrdinalIgnoreCase) || reference.Equals("lan", StringComparison.OrdinalIgnoreCase)) return;
+                if (reference.Length == 0 || reference.Equals("local", StringComparison.OrdinalIgnoreCase) || reference.Equals("lan", StringComparison.OrdinalIgnoreCase)) return;
+                if (reference.EndsWith("()", StringComparison.Ordinal)) reference = reference[..^2].Trim(); // `echo()` means the handler routine `echo`
                 if (!TxlArgs.TryParseCall(reference, out var handlerName, out _) || !RoutineCatalog.Definitions.TryGetValue(handlerName, out var handler))
                     diagnostics.Add(new(file, line, 1, Severity.Error, $"{name} handler '{reference}' is not an async routine (in {where})."));
                 else if (handler.Parameters.Count > (name.Equals("udpBind", StringComparison.OrdinalIgnoreCase) ? 3 : 2))

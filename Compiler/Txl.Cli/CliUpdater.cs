@@ -141,7 +141,25 @@ internal static class CliUpdater
                 return result.ExitCode;
             }
 
-            Console.WriteLine($"TXL updated to {version}. Run 'txl --version' to verify.");
+            // The global tool is updated, but an older copy earlier on PATH (for example one the installer put in
+            // ~/.txl/tools/<old version>) would still answer to `txl` and keep reporting the old version.
+            var shadow = FindShadowingInstall();
+            if (shadow is not null)
+            {
+                var managedRoot = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".txl", "tools");
+                if (OperatingSystem.IsWindows() && IsUnder(shadow, managedRoot))
+                {
+                    Console.WriteLine($"An older TXL in '{shadow}' comes first on your PATH and would hide the update. Installing {version} into a fresh per-user TXL folder and putting it first on PATH...");
+                    var fix = await InstallIsolatedWindowsToolAsync(version, temporaryFolder);
+                    Console.Write(fix.Output);
+                    if (!string.IsNullOrWhiteSpace(fix.Error)) Console.Error.Write(fix.Error);
+                    if (fix.ExitCode != 0) return fix.ExitCode;
+                    Console.WriteLine($"TXL {version} installed. Close and reopen your terminal, then run 'txl --version'.");
+                    return 0;
+                }
+                Console.Error.WriteLine($"Warning: another 'txl' in '{shadow}' comes first on your PATH, so 'txl --version' may still show the old version. Remove that folder from PATH (or run its own 'txl --uninstall') and reopen the terminal.");
+            }
+            Console.WriteLine($"TXL updated to {version}. Open a new terminal and run 'txl --version' to verify.");
             return 0;
         }
         catch (Exception error) when (error is HttpRequestException or JsonException or IOException or InvalidOperationException or TaskCanceledException or System.ComponentModel.Win32Exception)
@@ -201,6 +219,28 @@ internal static class CliUpdater
             return (result.ExitCode, result.Output,
                 result.Error + $"The update is installed in '{toolPath}', but TXL could not persist your user PATH ({error.Message}). Add that folder to your PATH, then reopen the terminal.");
         }
+    }
+
+    /// <summary>Returns the folder of the first 'txl' on PATH when it is not the .NET global tools folder; null when PATH is fine.</summary>
+    internal static string? FindShadowingInstall()
+    {
+        var names = OperatingSystem.IsWindows() ? new[] { "txl.exe", "txl.cmd" } : new[] { "txl" };
+        var globalTools = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".dotnet", "tools");
+        foreach (var raw in (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            string folder;
+            try { folder = Path.GetFullPath(Environment.ExpandEnvironmentVariables(raw.Trim('"'))); } catch (Exception) { continue; }
+            if (!Directory.Exists(folder) || !names.Any(name => File.Exists(Path.Combine(folder, name)))) continue;
+            return PathEquals(folder, globalTools) ? null : folder;
+        }
+        return null;
+    }
+
+    private static bool IsUnder(string path, string root)
+    {
+        var full = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        var parent = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        return full.StartsWith(parent, StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool PathEquals(string entry, string expected)

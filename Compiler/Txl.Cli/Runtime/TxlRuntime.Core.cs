@@ -2,7 +2,12 @@
 // TXL runtime engine: async routines, tasks, workers and sockets.
 // This single source of truth is compiled into the `txl` CLI (so it can be unit-tested on any OS)
 // and embedded into every generated application. It has no WPF dependency.
+using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -37,7 +42,7 @@ public sealed class TxlRoutine
 
 public static class TxlRoutineJson
 {
-    private static readonly JsonSerializerOptions Options = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, MaxDepth = 128 };
+    private static readonly JsonSerializerOptions Options = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, MaxDepth = 512 };
     public static string Serialize(IEnumerable<TxlRoutine> routines) => JsonSerializer.Serialize(routines.ToList(), Options);
     public static List<TxlRoutine> Deserialize(string json) => JsonSerializer.Deserialize<List<TxlRoutine>>(json, Options) ?? new List<TxlRoutine>();
 }
@@ -326,18 +331,43 @@ public sealed partial class TxlEngine : IDisposable
     {
         error = Unwrap(error);
         if (error is OperationCanceledException or TxlConnectionClosedException && source.StartsWith("handler", StringComparison.Ordinal)) return;
-        if (errorHandler is not null && routines.TryGetValue(errorHandler, out var handler) && Interlocked.CompareExchange(ref reportingError, 1, 0) == 0)
+        if (errorHandler is not null && routines.ContainsKey(errorHandler))
         {
-            var args = new List<string> { error.Message, source }.Take(handler.Parameters.Count).ToList();
-            _ = Task.Run(async () =>
-            {
-                try { await CallRoutineAsync(errorHandler, args, appCts.Token).ConfigureAwait(false); }
-                catch (Exception inner) when (inner is not OperationCanceledException) { host.ShowError("onerror", inner); }
-                finally { Interlocked.Exchange(ref reportingError, 0); }
-            });
+            // A failure raised while the handler itself runs goes straight to the host, so a broken handler cannot loop.
+            if (InErrorHandler.Value) { host.ShowError(source, error); return; }
+            pendingErrors.Enqueue((error.Message, source));
+            DrainErrors();
             return;
         }
         host.ShowError(source, error);
+    }
+
+    private readonly System.Collections.Concurrent.ConcurrentQueue<(string Message, string Source)> pendingErrors = new();
+    private static readonly AsyncLocal<bool> InErrorHandler = new();
+
+    /// <summary>Runs the `onerror` routine for every queued error, one at a time, so independent failures are never dropped.</summary>
+    private void DrainErrors()
+    {
+        if (Interlocked.CompareExchange(ref reportingError, 1, 0) != 0) return;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                InErrorHandler.Value = true;
+                while (pendingErrors.TryDequeue(out var item))
+                {
+                    var handler = routines[errorHandler!];
+                    var args = new List<string> { item.Message, item.Source }.Take(handler.Parameters.Count).ToList();
+                    try { await CallRoutineAsync(errorHandler!, args, appCts.Token).ConfigureAwait(false); }
+                    catch (Exception inner) when (inner is not OperationCanceledException) { host.ShowError("onerror", inner); }
+                }
+            }
+            finally
+            {
+                Interlocked.Exchange(ref reportingError, 0);
+                if (!pendingErrors.IsEmpty && !appCts.IsCancellationRequested) DrainErrors();
+            }
+        });
     }
 
     public static Exception Unwrap(Exception e) => e is AggregateException { InnerExceptions.Count: > 0 } a ? Unwrap(a.InnerExceptions[0]) : e;
@@ -446,7 +476,7 @@ public sealed partial class TxlEngine : IDisposable
             {
                 var cleanup = new Flow();
                 await ExecBlock(step.Finally, cleanup, CancellationToken.None).ConfigureAwait(true);
-                if (cleanup.Signal == Signal.Return) { flow.Signal = Signal.Return; flow.Value = cleanup.Value; }
+                if (cleanup.Signal != Signal.None) { flow.Signal = cleanup.Signal; flow.Value = cleanup.Value; }
             }
         }
     }
@@ -483,16 +513,19 @@ public sealed partial class TxlEngine : IDisposable
         {
             throw new TimeoutException($"Operation timed out after {ms} ms.");
         }
+        // A body that was already past its last cancellation check when the deadline hit still counts as a timeout.
+        if (limit.IsCancellationRequested && !ct.IsCancellationRequested) throw new TimeoutException($"Operation timed out after {ms} ms.");
     }
 
     private async Task ExecAwait(TxlStep step, CancellationToken ct)
     {
         var target = step.Args.Trim();
+        var resolvedTarget = host.ResolveValue(target); // resolved once so the check and the await use the same handle
         string? result = null;
-        if (TxlArgs.TryParseCall(target, out var name, out var callArgs) && (target.Contains('(') || routines.ContainsKey(name) || EngineOps.Contains(name) || !HasTask(host.ResolveValue(name))))
+        if (TxlArgs.TryParseCall(target, out var name, out var callArgs) && (target.Contains('(') || routines.ContainsKey(name) || EngineOps.Contains(name) || !HasTask(resolvedTarget)))
             result = await ExecuteAsync(name, callArgs, ct).ConfigureAwait(true);
         else
-            result = await AwaitTaskAsync(host.ResolveValue(target), ct).ConfigureAwait(true);
+            result = await AwaitTaskAsync(resolvedTarget, ct).ConfigureAwait(true);
         if (step.Var is not null) Assign(step.Var, result ?? "");
     }
 

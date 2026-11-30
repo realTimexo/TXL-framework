@@ -31,7 +31,7 @@
 <header class="site-header"><div class="wrap nav-row"><a class="brand" href="/" aria-label="TXL home"><img src="/assets/txl-logo.png" alt="" width="37" height="37"><span>TXL<small>Timexo Language</small></span></a><button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button><nav class="nav-links" id="primary-nav" data-nav aria-label="Primary navigation"><a href="/docs/">Language</a><a href="/features.html" aria-current="page">What it does</a><a href="/getting-started.html">Get started</a><a href="/blogs/">Journal</a><a class="nav-cta" href="https://github.com/realTimexo/TXL-framework">View source</a></nav></div></header>
 <main class="wrap">
 <section class="page-hero">
-<div class="eyebrow">Features / TXL 0.10.0</div>
+<div class="eyebrow">Features / TXL 0.10.1</div>
 <h1>Simple syntax, native output.</h1>
 <p>TXL compiles a compact, line-oriented source file into a Windows WPF app on .NET 9. Version 0.10 adds async/await routines, background workers and TCP/UDP sockets to the existing controls, state, SQLite and HTTP actions. This page lists what works today and, at the end, what does not.</p>
 </section>
@@ -193,21 +193,25 @@ async = startDemo() (
   tcpPort = server,serverPort
   append = log,echo server on 127.0.0.1:${serverPort} ·
 )</code></pre>
+<p><strong>Note:</strong> connection names are global, so every call to <code>askServer</code> gets its own name (<code>conn1</code>, <code>conn2</code>, ...) and always closes it in <code>finally</code>.</p>
 <p>The routine <code>echo</code> above is a TCP connection handler: the runtime starts it in its own task for every client. <code>onerror = report</code> names the one global handler that receives any error nobody caught, with the message and a source label such as <code>worker tick</code> or <code>handler echo</code>, instead of losing it.</p>
-<pre><code>async = askServer(text) (
+<pre><code>async = askServer(text, name) (
   let = answer,
-  tcpConnect = c,127.0.0.1,${serverPort},3000
-  tcpSendLine = c,${text}
-  tcpReadLine = c,answer,3000
-  tcpClose = c
+  try (
+    tcpConnect = ${name},127.0.0.1,${serverPort},3000
+    tcpSendLine = ${name},${text}
+    tcpReadLine = ${name},answer,3000
+  ) finally (
+    tcpClose = ${name}
+  )
   return = ${answer}
 )
 
 # Three requests at the same time; awaitAll waits for all of them.
 async = sendThree() (
-  start = askServer(one) as a
-  start = askServer(two) as b
-  start = askServer(three) as c
+  start = askServer(one, conn1) as a
+  start = askServer(two, conn2) as b
+  start = askServer(three, conn3) as c
   awaitAll = a,b,c
   await = a into ra
   await = b into rb
@@ -218,7 +222,7 @@ async = sendThree() (
 async = sendHello() (
   try (
     timeout = 5000 (
-      await = askServer(Hello from TXL) into answer
+      await = askServer(Hello from TXL, single) into answer
       append = log,server answered: ${answer} ·
     )
   ) catch = problem (

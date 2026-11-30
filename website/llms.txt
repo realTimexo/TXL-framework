@@ -1,0 +1,10 @@
+# TXL (Timexo Language)
+> TXL is a small line-oriented language that compiles `.txl` files into native Windows WPF apps (.NET 9). Install with the `txl.cli` .NET tool. Current version 0.10.1.
+
+- [Get started](https://txl.wuaze.com/getting-started.html)
+- [Features](https://txl.wuaze.com/features.html)
+- [Language docs](https://txl.wuaze.com/docs/)
+- [Async, workers and sockets](https://txl.wuaze.com/docs/async-and-networking.html)
+- [Downloads](https://txl.wuaze.com/downloads.html)
+- [Changelog](https://txl.wuaze.com/changelog.html)
+- [Source](https://github.com/realTimexo/TXL-framework)

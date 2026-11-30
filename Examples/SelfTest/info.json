@@ -1,0 +1,14 @@
+{
+  "name": "TXL SelfTest",
+  "version": "1.0.0",
+  "developer": "Timexo",
+  "description": "One-click self test of TXL runtime features: state, files, SQLite, async, workers, TCP, UDP and HTTP.",
+  "start": "main.txl",
+  "icon": "assets/app.ico",
+  "window": {
+    "width": 980,
+    "height": 760,
+    "resizable": true,
+    "background": "#0F172A"
+  }
+}

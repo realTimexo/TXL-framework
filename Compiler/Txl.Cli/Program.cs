@@ -115,6 +115,9 @@ try
     }
 
     Console.WriteLine("[2/3] Publishing self-contained Windows application (win-x64)...");
+    // Publishing over an old build would keep loose files that were deleted from the project.
+    var staleApp = Path.Combine(output, safeName);
+    if (Directory.Exists(staleApp)) { try { Directory.Delete(staleApp, true); } catch (IOException) { Console.Error.WriteLine($"Could not clear {staleApp}. Close the running app and try again."); return 1; } catch (UnauthorizedAccessException) { Console.Error.WriteLine($"Could not clear {staleApp}. Close the running app and try again."); return 1; } }
     var publish = new ProcessStartInfo("dotnet") { WorkingDirectory = generated, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
     foreach (var arg in new[] { "publish", "GeneratedApp.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:EnableCompressionInSingleFile=true", "-p:DebugSymbols=false", "-p:DebugType=None", "-o", Path.GetDirectoryName(exePath)! }) publish.ArgumentList.Add(arg);
     using var process = Process.Start(publish)!;
@@ -273,5 +276,5 @@ static bool PrintDiagnostics(IEnumerable<Diagnostic> diagnostics, string project
 
 static void Help()
 {
-    Console.WriteLine("TXL — Timexo Language\nUsage: txl <command> [project]\n\nCommands (project defaults to the current folder):\n  txl --build [project]    Build a self-contained Windows x64 app\n  txl --check [project]    Check project metadata and TXL syntax\n  txl --preview [project]  Run a native WPF preview (Windows only)\n  txl --update             Install the latest published TXL CLI release\n  txl --uninstall          Completely remove TXL from this user account (options: --dry-run, --yes, --remove-sdk)\n  txl --version            Print installed compiler version\n  txl --help               Show this help\n\nAliases: txl build|check|preview|run|update|uninstall [project]\n\nRequirements: .NET 9 SDK for building; internet access is required for --update; Windows is required to run or visually test WPF apps.");
+    Console.WriteLine("TXL — Timexo Language\nUsage: txl <command> [project]\n\nCommands (project defaults to the current folder):\n  txl --build [project]    Build a self-contained Windows x64 app\n  txl --check [project]    Check project metadata and TXL syntax\n  txl --preview [project]  Run a native WPF preview (Windows only)\n  txl --update             Install the latest published TXL CLI release\n  txl --uninstall          Completely remove TXL from this user account (options: --dry-run, --yes, --remove-sdk)\n  txl --version            Print installed compiler version\n  txl --help               Show this help\n\nAliases: txl build|check|preview|run [project], txl update, txl uninstall [options]\n\nRequirements: .NET 9 SDK for building; internet access is required for --update; Windows is required to run or visually test WPF apps.");
 }
