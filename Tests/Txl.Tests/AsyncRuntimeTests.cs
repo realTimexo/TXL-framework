@@ -68,10 +68,10 @@ static class AsyncRuntimeTests
 
     public static IEnumerable<(string Name, Func<Task> Body)> All()
     {
-        yield return ("html helper: transparent page, 16:9 default iframe size, data-* attributes do not hide the real defaults", () =>
+        yield return ("html helper: iframe-only pages fill the view, data-* attributes do not hide the real defaults", () =>
         {
             var page = TxlHtml.PrepareDocument("<iframe src=\"https://www.youtube.com/embed/1nlY7QReMXk\" data-referrerpolicy=\"x\" data-allow=\"y\"></iframe>");
-            Check(page.Contains("background:transparent") && page.Contains("aspect-ratio:16/9"), "default style missing");
+            Check(page.Contains("background:transparent") && page.Contains("height:100%") && page.Contains("overflow:hidden"), "iframe-only fill style missing");
             Check(page.Contains(" referrerpolicy=\"strict-origin-when-cross-origin\"") && page.Contains(" allow=\"accelerometer"), "data-* attributes suppressed the real defaults");
             var own = TxlHtml.PrepareDocument("<iframe width=\"300\" height=\"200\" referrerpolicy=\"no-referrer\" allow=\"fullscreen\" allowfullscreen src=\"https://a.b\"></iframe>");
             Check(!own.Contains("strict-origin-when-cross-origin\"></iframe>") && own.Split("referrerpolicy=").Length == 2, "author attributes must be kept");
