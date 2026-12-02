@@ -193,25 +193,21 @@ async = startDemo() (
   tcpPort = server,serverPort
   append = log,echo server on 127.0.0.1:${serverPort} ·
 )</code></pre>
-<p><strong>Note:</strong> connection names are global, so every call to <code>askServer</code> gets its own name (<code>conn1</code>, <code>conn2</code>, ...) and always closes it in <code>finally</code>.</p>
 <p>The routine <code>echo</code> above is a TCP connection handler: the runtime starts it in its own task for every client. <code>onerror = report</code> names the one global handler that receives any error nobody caught, with the message and a source label such as <code>worker tick</code> or <code>handler echo</code>, instead of losing it.</p>
-<pre><code>async = askServer(text, name) (
+<pre><code>async = askServer(text) (
   let = answer,
-  try (
-    tcpConnect = ${name},127.0.0.1,${serverPort},3000
-    tcpSendLine = ${name},${text}
-    tcpReadLine = ${name},answer,3000
-  ) finally (
-    tcpClose = ${name}
-  )
+  tcpConnect = c,127.0.0.1,${serverPort},3000
+  tcpSendLine = c,${text}
+  tcpReadLine = c,answer,3000
+  tcpClose = c
   return = ${answer}
 )
 
 # Three requests at the same time; awaitAll waits for all of them.
 async = sendThree() (
-  start = askServer(one, conn1) as a
-  start = askServer(two, conn2) as b
-  start = askServer(three, conn3) as c
+  start = askServer(one) as a
+  start = askServer(two) as b
+  start = askServer(three) as c
   awaitAll = a,b,c
   await = a into ra
   await = b into rb
@@ -222,7 +218,7 @@ async = sendThree() (
 async = sendHello() (
   try (
     timeout = 5000 (
-      await = askServer(Hello from TXL, single) into answer
+      await = askServer(Hello from TXL) into answer
       append = log,server answered: ${answer} ·
     )
   ) catch = problem (
@@ -313,6 +309,6 @@ async = stopAll() (
 <div class="cta-band reveal"><div><h2>Try the async demo.</h2><p>AsyncNetwork starts a local echo server and a background worker, and sends requests to it without freezing the window.</p></div><a class="button" href="https://github.com/realTimexo/TXL-framework/tree/main/Examples/AsyncNetwork">Browse AsyncNetwork <span aria-hidden="true">→</span></a></div>
 </main>
 
-<footer class="site-footer"><div class="wrap footer-row"><div>TXL · Timexo Language · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer>
+<footer class="site-footer"><div class="wrap footer-row"><div>TXL ● Timexo Studios · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer>
 </body>
 </html>

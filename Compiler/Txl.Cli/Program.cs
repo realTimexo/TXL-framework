@@ -42,6 +42,9 @@ if (!PrintDiagnostics(moduleDiagnostics, project)) return 1;
 var parsed = Parser.ParseAdditionalPage(File.ReadAllText(source), info.Start.Replace('\\', '/'));
 var pagePrograms = new Dictionary<string, ProgramAst>(StringComparer.OrdinalIgnoreCase) { [info.Start.Replace('\\', '/')] = parsed.Program ?? new ProgramAst(new List<Node>()) };
 var pageDiagnostics = new List<Diagnostic>(parsed.Diagnostics);
+// Window settings and styles are global catalogs: snapshot the start page so other .txl pages cannot override it.
+var startWindow = new Dictionary<string, string>(WindowCatalog.Settings, StringComparer.OrdinalIgnoreCase);
+var startStyles = StyleCatalog.Styles.ToDictionary(pair => pair.Key, pair => new Dictionary<string, string>(pair.Value, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
 foreach (var pageFile in Directory.GetFiles(project, "*.txl", SearchOption.AllDirectories).Where(file => !Path.GetRelativePath(project, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(part => part is "dist" or ".txl-generated" or ".git" or "bin" or "obj")))
 {
     var relative = Path.GetRelativePath(project, pageFile).Replace('\\', '/');
@@ -51,6 +54,9 @@ foreach (var pageFile in Directory.GetFiles(project, "*.txl", SearchOption.AllDi
     pageDiagnostics.AddRange(page.Diagnostics);
     if (page.Program is not null) pagePrograms[relative] = page.Program;
 }
+WindowCatalog.Settings.Clear();
+foreach (var pair in startWindow) WindowCatalog.Settings[pair.Key] = pair.Value;
+foreach (var style in startStyles) foreach (var property in style.Value) StyleCatalog.Add(style.Key, property.Key, property.Value);
 if (!PrintDiagnostics(pageDiagnostics, project)) return 1;
 if (!PrintDiagnostics(ActionValidator.Validate(pagePrograms), project)) return 1;
 if (WindowCatalog.Settings.TryGetValue("icon", out var windowIcon) && !File.Exists(Path.Combine(project, windowIcon)))
@@ -115,9 +121,6 @@ try
     }
 
     Console.WriteLine("[2/3] Publishing self-contained Windows application (win-x64)...");
-    // Publishing over an old build would keep loose files that were deleted from the project.
-    var staleApp = Path.Combine(output, safeName);
-    if (Directory.Exists(staleApp)) { try { Directory.Delete(staleApp, true); } catch (IOException) { Console.Error.WriteLine($"Could not clear {staleApp}. Close the running app and try again."); return 1; } catch (UnauthorizedAccessException) { Console.Error.WriteLine($"Could not clear {staleApp}. Close the running app and try again."); return 1; } }
     var publish = new ProcessStartInfo("dotnet") { WorkingDirectory = generated, RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
     foreach (var arg in new[] { "publish", "GeneratedApp.csproj", "-c", "Release", "-r", "win-x64", "--self-contained", "true", "-p:PublishSingleFile=true", "-p:IncludeNativeLibrariesForSelfExtract=true", "-p:EnableCompressionInSingleFile=true", "-p:DebugSymbols=false", "-p:DebugType=None", "-o", Path.GetDirectoryName(exePath)! }) publish.ArgumentList.Add(arg);
     using var process = Process.Start(publish)!;
@@ -276,5 +279,5 @@ static bool PrintDiagnostics(IEnumerable<Diagnostic> diagnostics, string project
 
 static void Help()
 {
-    Console.WriteLine("TXL — Timexo Language\nUsage: txl <command> [project]\n\nCommands (project defaults to the current folder):\n  txl --build [project]    Build a self-contained Windows x64 app\n  txl --check [project]    Check project metadata and TXL syntax\n  txl --preview [project]  Run a native WPF preview (Windows only)\n  txl --update             Install the latest published TXL CLI release\n  txl --uninstall          Completely remove TXL from this user account (options: --dry-run, --yes, --remove-sdk)\n  txl --version            Print installed compiler version\n  txl --help               Show this help\n\nAliases: txl build|check|preview|run [project], txl update, txl uninstall [options]\n\nRequirements: .NET 9 SDK for building; internet access is required for --update; Windows is required to run or visually test WPF apps.");
+    Console.WriteLine("TXL — Timexo Language\nUsage: txl <command> [project]\n\nCommands (project defaults to the current folder):\n  txl --build [project]    Build a self-contained Windows x64 app\n  txl --check [project]    Check project metadata and TXL syntax\n  txl --preview [project]  Run a native WPF preview (Windows only)\n  txl --update             Install the latest published TXL CLI release\n  txl --uninstall          Completely remove TXL from this user account (options: --dry-run, --yes, --remove-sdk)\n  txl --version            Print installed compiler version\n  txl --help               Show this help\n\nAliases: txl build|check|preview|run|update|uninstall [project]\n\nRequirements: .NET 9 SDK for building; internet access is required for --update; Windows is required to run or visually test WPF apps.");
 }

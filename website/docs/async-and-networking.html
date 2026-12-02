@@ -78,7 +78,7 @@ action = run()</code></pre>
 <li><strong>Calling.</strong> Use <code>action = run()</code> after a button, call it by name inside another routine, or use <code>run = name,arg1,arg2</code>.</li>
 <li><strong>Names.</strong> A routine may not reuse a built-in action name and must be defined only once.</li>
 <li><strong>Interpolation.</strong> <code>${name}</code> inserts a local variable or a state value at the moment the statement runs.</li>
-<li><strong>Locals.</strong> Parameters and <code>let = name,value</code> create locals that are private to one call. Concurrent calls of the same routine do not see each other's locals. Targets of <code>into</code> and <code>catch</code> resolve to an existing local first, then an existing state key, and otherwise a new local is created. Output arguments of actions (for example <code>line</code> in <code>tcpReadLine = c,line</code>) go to an existing local, otherwise to app state, so declare a local with <code>let</code> first if you want it private.</li>
+<li><strong>Locals.</strong> Parameters and <code>let = name,value</code> create locals that are private to one call. Concurrent calls of the same routine do not see each other's locals. Targets of <code>into</code>, <code>catch</code> and output arguments resolve to an existing local first, then an existing state key, and otherwise a new local is created.</li>
 <li><strong>Depth guard.</strong> Nested routine calls are limited to a depth of 200. Deeper recursion stops with an error instead of crashing the app.</li>
 </ul>
 <pre><code>async = total(items) (
@@ -256,18 +256,17 @@ async = finish() (
 <div class="feature-row"><strong>tcpClose = c</strong><span>Closes the connection and frees its slot. Closing an unknown name is harmless.</span></div>
 <div class="feature-row"><strong>tcpStatus = id,var</strong><span><code>open</code>, <code>closed</code>, <code>listening</code> or <code>unknown</code>.</span></div>
 </div>
-<pre><code>async = askServer(text, name) (
+<pre><code>async = askServer(text) (
   let = answer,
+  tcpConnect = c,127.0.0.1,${serverPort},3000
   try (
-    tcpConnect = ${name},127.0.0.1,${serverPort},3000
-    tcpSendLine = ${name},${text}
-    tcpReadLine = ${name},answer,3000
+    tcpSendLine = c,${text}
+    tcpReadLine = c,answer,3000
   ) finally (
-    tcpClose = ${name}
+    tcpClose = c
   )
   return = ${answer}
 )</code></pre>
-<p>Connection names are global (not per task), so concurrent callers must use different names, and the connection is closed in <code>finally</code> so a read timeout cannot leak it.</p>
 <p>If the peer closes the connection while you read, the read raises a connection-closed error and the connection is removed automatically.</p>
 <h3>Server</h3>
 <div class="feature-list">
@@ -312,7 +311,7 @@ async = serveLan() (
 <h2 id="udp">UDP sockets</h2>
 <div class="feature-list">
 <div class="feature-row"><strong>udpBind = id,port,handler,scope</strong><span>Receives datagrams on a port (0 for any free port). With a handler routine of up to three parameters (id, text, from), each datagram starts one handler call. Without a handler, datagrams are queued, up to 256, dropping the oldest.</span></div>
-<div class="feature-row"><strong>udpSend = id,host,port,text</strong><span>Sends one datagram. A new <code>id</code> creates a socket on first use (bound to loopback when the destination is loopback, otherwise to all interfaces). At most 65,507 bytes per datagram and IPv4 only.</span></div>
+<div class="feature-row"><strong>udpSend = id,host,port,text</strong><span>Sends one datagram. A new <code>id</code> creates an unbound socket on first use. At most 65,507 bytes per datagram and IPv4 only.</span></div>
 <div class="feature-row"><strong>udpReceive = id,textVar,fromVar,timeoutMs</strong><span>Waits for a queued datagram. It cannot be used on a socket that has a handler.</span></div>
 <div class="feature-row"><strong>udpClose = id</strong><span>Closes the socket.</span></div>
 </div>
@@ -372,6 +371,6 @@ async = pull() (
 </div>
 </main>
 
-<footer class="site-footer"><div class="wrap footer-row"><div>TXL · Timexo Language · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer>
+<footer class="site-footer"><div class="wrap footer-row"><div>TXL ● Timexo Studios · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer>
 </body>
 </html>
