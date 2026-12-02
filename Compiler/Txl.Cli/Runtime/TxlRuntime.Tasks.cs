@@ -1,4 +1,10 @@
 #nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Collections.Concurrent;
 using System.Globalization;
 using System.Threading.Channels;
@@ -10,7 +16,15 @@ public sealed class TxlWorker
     public string Name { get; init; } = "";
     public Channel<string> Inbox { get; } = Channel.CreateBounded<string>(new BoundedChannelOptions(1000) { FullMode = BoundedChannelFullMode.Wait, SingleReader = false });
     public CancellationTokenSource Cts { get; init; } = new();
-    public Task<string?> Task { get; set; } = System.Threading.Tasks.Task.FromResult<string?>(null);
+    private readonly TaskCompletionSource<string?> completion = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    /// <summary>Completes only when the worker really ends, so a join issued while it is still starting waits for it.</summary>
+    public Task<string?> Task => completion.Task;
+    public void Attach(Task<string?> inner) => inner.ContinueWith(t =>
+    {
+        if (t.IsFaulted) completion.TrySetException(t.Exception!.InnerExceptions);
+        else if (t.IsCanceled) completion.TrySetCanceled();
+        else completion.TrySetResult(t.Result);
+    }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
     public bool Stopped;
     public TxlTaskStatus Status => Task.IsCompletedSuccessfully ? TxlTaskStatus.Completed : Task.IsCanceled ? TxlTaskStatus.Cancelled : Task.IsFaulted ? TxlTaskStatus.Failed : TxlTaskStatus.Running;
 }
@@ -106,7 +120,7 @@ public sealed partial class TxlEngine
             throw new InvalidOperationException($"Worker '{name}' is already running. Stop it with workerStop first.");
         if (workers.Count >= MaxWorkers && !workers.ContainsKey(name))
         {
-            foreach (var done in workers.Values.Where(w => w.Task.IsCompleted).ToList()) workers.TryRemove(done.Name, out _);
+            foreach (var done in workers.Values.Where(w => w.Task.IsCompleted).ToList()) workers.TryRemove(new KeyValuePair<string, TxlWorker>(done.Name, done));
             if (workers.Count >= MaxWorkers) throw new InvalidOperationException($"At most {MaxWorkers} workers can exist at once.");
         }
         var worker = new TxlWorker { Name = name, Cts = CancellationTokenSource.CreateLinkedTokenSource(appCts.Token) };
@@ -131,7 +145,7 @@ public sealed partial class TxlEngine
         if (!routines.ContainsKey(routine)) throw new InvalidOperationException($"Unknown async routine '{routine}'.");
         var resolved = callArgs.Select(host.ResolveValue).ToList();
         var worker = NewWorker(name);
-        worker.Task = Task.Run(() => { CurrentWorker.Value = worker; return CallRoutineAsync(routine, resolved, worker.Cts.Token); });
+        worker.Attach(Task.Run(() => { CurrentWorker.Value = worker; return CallRoutineAsync(routine, resolved, worker.Cts.Token); }));
         FinishWorker(worker);
     }
 
@@ -144,7 +158,7 @@ public sealed partial class TxlEngine
         if (!routines.ContainsKey(routine)) throw new InvalidOperationException($"Unknown async routine '{routine}'.");
         var resolved = callArgs.Select(host.ResolveValue).ToList();
         var worker = NewWorker(name);
-        worker.Task = Task.Run<string?>(async () =>
+        worker.Attach(Task.Run<string?>(async () =>
         {
             CurrentWorker.Value = worker;
             using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(interval));
@@ -158,7 +172,7 @@ public sealed partial class TxlEngine
             }
             catch (OperationCanceledException) { }
             return null;
-        });
+        }));
         FinishWorker(worker);
     }
 

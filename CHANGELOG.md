@@ -2,6 +2,24 @@
 
 Notable changes to TXL are recorded here. Versions follow semantic versioning where practical. The release page contains distributable packages and release-specific installation links.
 
+## [0.10.1] — 2026-11-29
+
+### Fixed
+
+- Embedded HTML/iframes: no more large white background. The page is transparent and an iframe without a size fills the width at 16:9.
+- Deadlock when a background worker changed global state (`append`, `toggle`, `arrayAdd`, `objectSet`, ...). Read-modify-write now runs on the UI thread.
+- Stale state could overwrite a newer save; saves are now ordered.
+- `finally` with `break`/`continue`, `timeout` finishing during cleanup, double-read of an `await` target, dropped concurrent `onerror` calls, worker join/prune races, UDP slot leak on invalid destination, 1 MiB TCP line limit.
+- Parser: quoted call arguments, empty parameter lists, `start` diagnostics, `echo()` handler form.
+- `txl --uninstall --remove-sdk` removes only SDK parts and keeps your other tools; the SDK marker survives a default uninstall; linked folders are never followed.
+- Build clears the old `dist/<app>` folder; each window uses its own temp HTML folder.
+- `txl --update` detects an older `txl` earlier on PATH and fixes it.
+- Documentation names corrected (`workerStart`, `awaitAny = a,b,winner`, `workerReceive = var,timeoutMs,okVar`).
+
+### Added
+
+- `Examples/SelfTest`: one-click self test of state, files, SQLite, async, workers, TCP, UDP and HTTP.
+
 ## [0.10.0] — 2026-11-28
 
 ### Added

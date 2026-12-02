@@ -40,9 +40,9 @@ internal static class Uninstaller
         var steps = new List<UninstallStep>();
         var txlHome = TxlHome(context);
         var dotnetHome = DotnetHome(context);
-        var sdkMarker = Path.Combine(txlHome, SdkMarkerFile);
-        var installedSdk = File.Exists(sdkMarker);
-        var removeSdk = options.RemoveSdk && installedSdk;
+        var installedSdk = HasSdkMarker(context);
+        var sdkLeftovers = installedSdk ? ForeignSdkEntries(context) : new List<string>();
+        var removeSdk = options.RemoveSdk && installedSdk && sdkLeftovers.Count == 0;
 
         if (context.CommandExists("code"))
             steps.Add(new(UninstallKind.Command, "code", $"Remove the VS Code extension {ExtensionId}", false, new[] { "--uninstall-extension", ExtensionId }));
@@ -69,15 +69,54 @@ internal static class Uninstaller
 
         if (removeSdk)
         {
-            steps.Add(new(UninstallKind.DeletePath, dotnetHome, "Delete the .NET SDK that the TXL installer put in your profile", context.IsWindows));
+            // Only the parts a fresh `dotnet-install` creates. Anything else in the folder is yours and stays.
+            foreach (var part in SdkParts)
+                steps.Add(new(UninstallKind.DeletePath, Path.Combine(dotnetHome, part), "Delete part of the .NET SDK that the TXL installer put in your profile", context.IsWindows));
+            steps.Add(new(UninstallKind.DeletePath, Path.Combine(dotnetHome, SdkMarkerFile), "Delete the installer marker"));
         }
         return steps;
     }
 
     /// <summary>One line telling the user what happens to the .NET SDK, so nothing is a surprise.</summary>
+    // What dotnet-install puts into its install folder.
+    private static readonly string[] SdkParts = { "sdk", "sdk-manifests", "shared", "host", "packs", "templates", "dotnet.exe", "dotnet", "LICENSE.txt", "ThirdPartyNotices.txt" };
+
+    /// <summary>The marker lives in two places: in the TXL folder and next to the SDK, so it survives a default uninstall.</summary>
+    private static bool HasSdkMarker(UninstallContext context) =>
+        File.Exists(Path.Combine(TxlHome(context), SdkMarkerFile)) || File.Exists(Path.Combine(DotnetHome(context), SdkMarkerFile));
+
+    /// <summary>Entries in ~/.dotnet that are not part of the SDK and not TXL's own (other global tools, user files).</summary>
+    private static List<string> ForeignSdkEntries(UninstallContext context)
+    {
+        var result = new List<string>();
+        var home = DotnetHome(context);
+        if (!Directory.Exists(home)) return result;
+        try
+        {
+            foreach (var entry in Directory.GetFileSystemEntries(home))
+            {
+                var name = Path.GetFileName(entry);
+                if (SdkParts.Contains(name, StringComparer.OrdinalIgnoreCase) || name.Equals(SdkMarkerFile, StringComparison.OrdinalIgnoreCase)) continue;
+                if (name.Equals("tools", StringComparison.OrdinalIgnoreCase))
+                {
+                    var others = Directory.GetFileSystemEntries(entry).Select(Path.GetFileName)
+                        .Where(n => !string.Equals(n, "txl.exe", StringComparison.OrdinalIgnoreCase) && !string.Equals(n, "txl", StringComparison.OrdinalIgnoreCase) && !string.Equals(n, ".store", StringComparison.OrdinalIgnoreCase));
+                    if (others.Any()) result.Add(entry);
+                    var store = Path.Combine(entry, ".store");
+                    if (Directory.Exists(store) && Directory.GetFileSystemEntries(store).Any(e => !Path.GetFileName(e).Equals("txl.cli", StringComparison.OrdinalIgnoreCase))) result.Add(store);
+                    continue;
+                }
+                result.Add(entry);
+            }
+        }
+        catch { result.Add(home); }
+        return result;
+    }
+
     public static string SdkNote(UninstallContext context, UninstallOptions options)
     {
-        var marker = File.Exists(Path.Combine(TxlHome(context), SdkMarkerFile));
+        var marker = HasSdkMarker(context);
+        if (options.RemoveSdk && marker && ForeignSdkEntries(context).Count > 0) return "--remove-sdk was skipped: your .dotnet folder also holds other files or global tools that TXL did not install, so the SDK stays.";
         if (options.RemoveSdk && marker) return "The .NET SDK that TXL installed will be removed too (--remove-sdk).";
         if (options.RemoveSdk) return "--remove-sdk was ignored: no marker shows that the TXL installer installed the .NET SDK, so it is yours and stays.";
         return marker
@@ -165,9 +204,17 @@ internal static class Uninstaller
         Directory.Delete(path, true);
     }
 
+    private static bool IsLink(string path)
+    {
+        try { return new DirectoryInfo(path).Attributes.HasFlag(FileAttributes.ReparsePoint); } catch { return true; }
+    }
+
     private static IEnumerable<string> SafeDirectories(string path)
     {
         if (!Directory.Exists(path)) return Array.Empty<string>();
+        // A linked `.txl` or `tools` folder would make its children point somewhere else; never enumerate through a link.
+        var parent = Path.GetDirectoryName(path);
+        if (IsLink(path) || (parent is not null && IsLink(parent))) return Array.Empty<string>();
         try { return Directory.GetDirectories(path); } catch { return Array.Empty<string>(); }
     }
 

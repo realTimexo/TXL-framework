@@ -73,9 +73,19 @@ internal static class UninstallTests
         yield return ("--remove-sdk removes the SDK only when the TXL installer put it there", () =>
         {
             var withMarker = new Fake(true);
+            File.Delete(Path.Combine(withMarker.Home, ".dotnet", "tools", "other-tool")); // nothing of the user's left in the SDK folder
             Uninstaller.Run(new UninstallOptions(Yes: true, RemoveSdk: true), withMarker.Context(false));
-            Check(!Directory.Exists(Path.Combine(withMarker.Home, ".dotnet")), "marked SDK was not removed");
+            Check(!File.Exists(Path.Combine(withMarker.Home, ".dotnet", "dotnet")), "marked SDK was not removed");
             Check(!withMarker.UserPath!.Contains(".dotnet"), "SDK PATH entries remain");
+            var shared = new Fake(true); // other-tool is a user's global tool living in ~/.dotnet
+            Uninstaller.Run(new UninstallOptions(Yes: true, RemoveSdk: true), shared.Context(false));
+            Check(File.Exists(Path.Combine(shared.Home, ".dotnet", "dotnet")) && File.Exists(Path.Combine(shared.Home, ".dotnet", "tools", "other-tool")), "the SDK folder was deleted although it holds other tools");
+            Check(shared.Output.ToString().Contains("--remove-sdk was skipped"), "the user was not told why the SDK stayed");
+            var survivor = new Fake(false); // marker only next to the SDK (the .txl copy is gone after an earlier default uninstall)
+            File.WriteAllText(Path.Combine(survivor.Home, ".dotnet", Uninstaller.SdkMarkerFile), "x");
+            File.Delete(Path.Combine(survivor.Home, ".dotnet", "tools", "other-tool"));
+            Uninstaller.Run(new UninstallOptions(Yes: true, RemoveSdk: true), survivor.Context(false));
+            Check(!File.Exists(Path.Combine(survivor.Home, ".dotnet", "dotnet")), "the marker next to the SDK was not honoured");
             var withoutMarker = new Fake(false);
             Uninstaller.Run(new UninstallOptions(Yes: true, RemoveSdk: true), withoutMarker.Context(false));
             Check(File.Exists(Path.Combine(withoutMarker.Home, ".dotnet", "dotnet")), "a user-installed SDK was deleted");

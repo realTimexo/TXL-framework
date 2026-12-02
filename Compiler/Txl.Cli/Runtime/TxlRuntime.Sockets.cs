@@ -1,7 +1,12 @@
 #nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Collections.Concurrent;
 using System.Globalization;
-using System.IO;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -67,6 +72,7 @@ internal sealed class TxlTcpConnection : IDisposable
                 if (newline >= 0)
                 {
                     var end = newline > 0 && data[newline - 1] == (byte)'\r' ? newline - 1 : newline;
+                    if (end > MaxMessageBytes) throw new InvalidOperationException($"A TCP line can be at most {MaxMessageBytes / 1024} KiB.");
                     var line = Encoding.UTF8.GetString(data, 0, end);
                     Buffer.BlockCopy(data, newline + 1, data, 0, length - newline - 1);
                     length -= newline + 1;
@@ -235,7 +241,7 @@ public sealed partial class TxlEngine
         var third = Arg(args, 2); var fourth = Arg(args, 3);
         string? handler = null; string? scope = null;
         if (third.Length > 0 && IsScope(third)) scope = third;
-        else { if (third.Length > 0) handler = third; if (fourth.Length > 0) scope = fourth; }
+        else { if (third.Length > 0) handler = third.EndsWith("()", StringComparison.Ordinal) ? third[..^2].Trim() : third; if (fourth.Length > 0) scope = fourth; }
         if (scope is not null && !IsScope(scope)) throw new InvalidOperationException("tcpListen scope must be local (default, this PC only) or lan (all network interfaces).");
         if (handler is not null) RequireHandler(handler, 2, "tcpListen");
         EnsureHandleRoom(id);
@@ -329,7 +335,7 @@ public sealed partial class TxlEngine
         var third = Arg(args, 2); var fourth = Arg(args, 3);
         string? handler = null; string? scope = null;
         if (third.Length > 0 && IsScope(third)) scope = third;
-        else { if (third.Length > 0) handler = third; if (fourth.Length > 0) scope = fourth; }
+        else { if (third.Length > 0) handler = third.EndsWith("()", StringComparison.Ordinal) ? third[..^2].Trim() : third; if (fourth.Length > 0) scope = fourth; }
         if (scope is not null && !IsScope(scope)) throw new InvalidOperationException("udpBind scope must be local (default) or lan.");
         if (handler is not null) RequireHandler(handler, 3, "udpBind");
         EnsureHandleRoom(id);
@@ -344,11 +350,6 @@ public sealed partial class TxlEngine
         var port = PortArg(args, 2, false);
         var bytes = Encoding.UTF8.GetBytes(host.ResolveValue(Arg(args, 3)));
         if (bytes.Length > 65_507) throw new InvalidOperationException("A UDP datagram can carry at most 65507 bytes.");
-        if (!udpSockets.TryGetValue(id, out var socket))
-        {
-            EnsureHandleRoom(id);
-            socket = StartUdp(id, new UdpClient(new IPEndPoint(IPAddress.Any, 0)), null);
-        }
         IPAddress address;
         if (!IPAddress.TryParse(hostName, out address!))
         {
@@ -356,6 +357,13 @@ public sealed partial class TxlEngine
             address = found.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? throw new InvalidOperationException($"No IPv4 address found for '{hostName}'.");
         }
         if (address.AddressFamily != AddressFamily.InterNetwork) throw new InvalidOperationException("TXL UDP supports IPv4 addresses.");
+        // Validate first, allocate after: a bad destination must not use up a socket slot. A new socket only listens
+        // on the network when the destination is not loopback.
+        if (!udpSockets.TryGetValue(id, out var socket))
+        {
+            EnsureHandleRoom(id);
+            socket = StartUdp(id, new UdpClient(new IPEndPoint(IPAddress.IsLoopback(address) ? IPAddress.Loopback : IPAddress.Any, 0)), null);
+        }
         await socket.Client.SendAsync(bytes, bytes.Length, new IPEndPoint(address, port)).ConfigureAwait(true);
     }
 

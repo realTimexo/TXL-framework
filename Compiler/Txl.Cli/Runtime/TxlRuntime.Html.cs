@@ -1,4 +1,10 @@
 #nullable enable
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Text.RegularExpressions;
 
 namespace TxlRuntime;
@@ -15,6 +21,12 @@ public static class TxlHtml
     public const string ReferrerPolicy = "strict-origin-when-cross-origin";
     private const string DefaultAllow = "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share; fullscreen";
 
+    /// <summary>
+    /// Low-specificity defaults (":where" = 0, so any author CSS wins): a transparent page so the app background shows
+    /// instead of a big white box, and iframes without an explicit size fill the width at 16:9 instead of WebView2's 300x150.
+    /// </summary>
+    private const string DefaultStyle = "<style>:where(html,body){background:transparent;margin:0}:where(iframe:not([width])){width:100%;height:auto;aspect-ratio:16/9;border:0}:where(iframe[width]:not([height])){height:auto;aspect-ratio:16/9}</style>";
+
     private static readonly Regex IframeTag = new(@"<iframe\b[^>]*>", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     /// <summary>Wraps a fragment in a full document and adds referrer/allow attributes to every iframe.</summary>
@@ -24,12 +36,12 @@ public static class TxlHtml
         {
             var tag = match.Value;
             var extra = "";
-            if (!Regex.IsMatch(tag, @"\breferrerpolicy\s*=", RegexOptions.IgnoreCase)) extra += $" referrerpolicy=\"{ReferrerPolicy}\"";
-            if (!Regex.IsMatch(tag, @"\ballow\s*=", RegexOptions.IgnoreCase)) extra += $" allow=\"{DefaultAllow}\"";
-            if (!Regex.IsMatch(tag, @"\ballowfullscreen\b", RegexOptions.IgnoreCase)) extra += " allowfullscreen";
+            if (!Regex.IsMatch(tag, @"(?<![\w-])referrerpolicy\s*=", RegexOptions.IgnoreCase)) extra += $" referrerpolicy=\"{ReferrerPolicy}\"";
+            if (!Regex.IsMatch(tag, @"(?<![\w-])allow\s*=", RegexOptions.IgnoreCase)) extra += $" allow=\"{DefaultAllow}\"";
+            if (!Regex.IsMatch(tag, @"(?<![\w-])allowfullscreen\b", RegexOptions.IgnoreCase)) extra += " allowfullscreen";
             return extra.Length == 0 ? tag : tag.Insert("<iframe".Length, extra);
         });
-        var meta = $"<meta name=\"referrer\" content=\"{ReferrerPolicy}\">";
+        var meta = $"<meta name=\"referrer\" content=\"{ReferrerPolicy}\">" + DefaultStyle;
         if (Regex.IsMatch(withIframes, @"<head\b", RegexOptions.IgnoreCase))
             return Regex.Replace(withIframes, @"<head\b[^>]*>", m => m.Value + "<meta charset=\"utf-8\">" + meta, RegexOptions.IgnoreCase);
         if (Regex.IsMatch(withIframes, @"<html\b", RegexOptions.IgnoreCase))

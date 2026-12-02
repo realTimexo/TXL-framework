@@ -258,7 +258,9 @@ The standalone generated app runs on Windows. Cross-publishing on Linux is suppo
 
 ```txl
 onerror = report                       # global handler for failures nobody awaited
-async = report(message, source) ( append = log,[${source}] ${message} · )
+async = report(message, source) (
+  append = log,[${source}] ${message} ·
+)
 async = fetchUser(id) (
   httpGet = https://api.example.org/users/${id},raw
   return = ${raw}
@@ -268,15 +270,23 @@ async = main() (
   start = fetchUser(2) as b
   awaitAll = a,b
   await = a into first                 # or: await = fetchUser(3) into x
-  try ( timeout = 5000 ( await = fetchUser(9) into x ) ) catch = problem ( set = err,${problem} ) finally ( set = busy,false )
+  try (
+    timeout = 5000 (
+      await = fetchUser(9) into x
+    )
+  ) catch = problem (
+    set = err,${problem}
+  ) finally (
+    set = busy,false
+  )
 )
 ```
 
 - Routines: `async = name(params) ( ... )`. Statements: any normal action, `let = v,value`, `if/else`, `while`, `for = item in [a,b,c]`, `break`, `continue`, `return = value`, `throw = message`, `try/catch = name/finally`, `parallel ( ... )` (first failure cancels siblings), `timeout = ms ( ... )`.
-- Tasks: `start = routine(args) as handle`, `await = handle|routine(args) into var`, `awaitAll = a,b`, `awaitAny = a,b into var`, `cancel = handle`. Locals are per task; recursion depth is limited to 200.
-- Workers: `worker = name,routine()`, `workerEvery = name,ms,routine()`, `workerPost = name,message`, `workerReceive = name,var,timeoutMs`, `workerStop = name`, `workerJoin = name`. Inboxes are bounded.
+- Tasks: `start = routine(args) as handle`, `await = handle|routine(args) into var`, `awaitAll = a,b`, `awaitAny = a,b,winnerVar` (the last argument names the variable that receives the winning handle), `cancel = handle`. Locals are per task; recursion depth is limited to 200.
+- Workers: `workerStart = name,routine(args)`, `workerEvery = name,ms,routine()`, `workerPost = name,message`, `workerReceive = var,timeoutMs,okVar` (inside the worker routine), `workerStop = name`, `workerJoin = name`. Inboxes are bounded.
 - TCP: `tcpConnect = c,host,port,timeoutMs`, `tcpSendLine`, `tcpReadLine = c,var,timeoutMs`, `tcpSend`, `tcpReceive`, `tcpClose`, `tcpListen = server,port,handlerRoutine[,lan]`, `tcpAccept`, `tcpPort = server,var`, `tcpStop`. UDP: `udpBind`, `udpSend`, `udpReceive`, `udpClose`. Sockets are loopback-only unless the `lan` scope is given; at most 64 handles; reads are limited to 1 MiB.
-- Errors: unknown actions and wrong argument counts are compile-time diagnostics. Runtime errors are catchable with `try`/`catch`; unhandled ones go to `onerror`, otherwise to an error dialog.
+- Errors: unknown actions and wrong argument counts for routine calls are compile-time diagnostics (built-in actions are checked by name; their arguments at run time). Runtime errors are catchable with `try`/`catch`; unhandled ones go to `onerror`, otherwise to an error dialog.
 - Remaining limits: no TLS sockets, no shared-memory threading primitives; state writes are serialized and saved debounced and atomically.
 
 ## Uninstalling

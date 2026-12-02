@@ -17,6 +17,8 @@ if (-not $hasSdk9) {
     $txlHome = Join-Path $env:USERPROFILE '.txl'
     New-Item -ItemType Directory -Force -Path $txlHome | Out-Null
     Set-Content -LiteralPath (Join-Path $txlHome 'dotnet-installed-by-txl') -Value $installRoot -Encoding ASCII
+    # Second copy next to the SDK: a default uninstall deletes the TXL folder, but a later --remove-sdk must still know the SDK came from TXL.
+    Set-Content -LiteralPath (Join-Path $installRoot 'dotnet-installed-by-txl') -Value $installRoot -Encoding ASCII
     $sdkList = & (Join-Path $installRoot 'dotnet.exe') --list-sdks 2>$null
     if (-not ($sdkList | Where-Object { $_ -match '^9\.' })) { throw 'The .NET 9 SDK installer did not install a usable SDK.' }
 }

@@ -53,12 +53,16 @@ async = tick() (
 )
 
 # An async routine that talks to the echo server and returns the reply.
-async = askServer(text) (
+# Connection names are global, so every call gets its own name (the second parameter) and always closes it.
+async = askServer(text, name) (
   let = answer,
-  tcpConnect = c,127.0.0.1,${serverPort},3000
-  tcpSendLine = c,${text}
-  tcpReadLine = c,answer,3000
-  tcpClose = c
+  try (
+    tcpConnect = ${name},127.0.0.1,${serverPort},3000
+    tcpSendLine = ${name},${text}
+    tcpReadLine = ${name},answer,3000
+  ) finally (
+    tcpClose = ${name}
+  )
   return = ${answer}
 )
 
@@ -73,7 +77,7 @@ async = startDemo() (
 async = sendHello() (
   try (
     timeout = 5000 (
-      await = askServer(Hello from TXL) into answer
+      await = askServer(Hello from TXL, single) into answer
       set = reply,${answer}
       append = log,server answered: ${answer} ·
     )
@@ -84,9 +88,9 @@ async = sendHello() (
 
 # Three requests at the same time; awaitAll waits for all of them.
 async = sendThree() (
-  start = askServer(one) as a
-  start = askServer(two) as b
-  start = askServer(three) as c
+  start = askServer(one, conn1) as a
+  start = askServer(two, conn2) as b
+  start = askServer(three, conn3) as c
   awaitAll = a,b,c
   await = a into ra
   await = b into rb

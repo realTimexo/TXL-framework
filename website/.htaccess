@@ -1,0 +1,79 @@
+# TXL website - Apache (works on most shared hosts incl. InfinityFree-style hosting).
+# Every block is wrapped in <IfModule> so a missing module never breaks the site.
+
+Options -Indexes -MultiViews
+DirectoryIndex index.html
+AddDefaultCharset UTF-8
+ServerSignature Off
+
+# ---- Error pages -------------------------------------------------------
+ErrorDocument 400 /400.html
+ErrorDocument 401 /401.html
+ErrorDocument 403 /403.html
+ErrorDocument 404 /404.html
+ErrorDocument 500 /500.html
+ErrorDocument 502 /502.html
+ErrorDocument 503 /503.html
+ErrorDocument 504 /504.html
+
+# ---- HTTPS + one canonical host (no www) --------------------------------
+<IfModule mod_rewrite.c>
+RewriteEngine On
+RewriteCond %{HTTPS} !=on
+RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+RewriteRule ^ https://txl.wuaze.com%{REQUEST_URI} [L,R=301]
+RewriteCond %{HTTP_HOST} ^www\. [NC]
+RewriteRule ^ https://txl.wuaze.com%{REQUEST_URI} [L,R=301]
+
+# /index.html -> /   and  /page -> /page.html (clean links keep working)
+RewriteCond %{THE_REQUEST} \s/+(.*/)?index\.html[\s?] [NC]
+RewriteRule ^ /%1 [L,R=301]
+RewriteCond %{REQUEST_FILENAME} !-d
+RewriteCond %{REQUEST_FILENAME} !-f
+RewriteCond %{REQUEST_FILENAME}.html -f
+RewriteRule ^(.+?)/?$ /$1.html [L]
+
+# Never serve hidden files or backups
+RewriteRule (^|/)\.(?!well-known/) - [F]
+RewriteRule \.(bak|old|orig|log|sql|ini|env)$ - [F]
+</IfModule>
+
+# ---- Types ---------------------------------------------------------------
+<IfModule mod_mime.c>
+AddType application/xml .xml
+AddType image/svg+xml .svg
+AddType application/manifest+json .webmanifest
+AddType text/plain .txt
+</IfModule>
+
+# ---- Compression ---------------------------------------------------------
+<IfModule mod_deflate.c>
+AddOutputFilterByType DEFLATE text/html text/css text/plain text/xml application/xml application/json application/javascript text/javascript image/svg+xml
+</IfModule>
+
+# ---- Caching -------------------------------------------------------------
+<IfModule mod_expires.c>
+ExpiresActive On
+ExpiresDefault "access plus 1 hour"
+ExpiresByType text/html "access plus 10 minutes"
+ExpiresByType text/css "access plus 1 week"
+ExpiresByType application/javascript "access plus 1 week"
+ExpiresByType text/javascript "access plus 1 week"
+ExpiresByType image/png "access plus 1 month"
+ExpiresByType image/svg+xml "access plus 1 month"
+ExpiresByType image/x-icon "access plus 1 month"
+ExpiresByType application/xml "access plus 1 day"
+</IfModule>
+
+# ---- Security headers ----------------------------------------------------
+<IfModule mod_headers.c>
+Header always set X-Content-Type-Options "nosniff"
+Header always set X-Frame-Options "SAMEORIGIN"
+Header always set Referrer-Policy "strict-origin-when-cross-origin"
+Header always set Permissions-Policy "camera=(), microphone=(), geolocation=()"
+Header always set Strict-Transport-Security "max-age=15552000"
+# Error pages must never be indexed
+<FilesMatch "^(400|401|403|404|500|502|503|504)\.html$">
+Header set X-Robots-Tag "noindex, follow"
+</FilesMatch>
+</IfModule>
