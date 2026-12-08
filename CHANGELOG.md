@@ -2,31 +2,33 @@
 
 Notable changes to TXL are recorded here. Versions follow semantic versioning where practical. The release page contains distributable packages and release-specific installation links.
 
-## [0.10.1] — 2026-12-02
+## [Unreleased]
 
 ### Added
 
-- A self-test example covering core language, runtime, networking, and database features.
-- Branded website error pages, improved routing/security settings, updated documentation, and release resources.
+- **Simple assignments**: `count = 5`, `count += 1`, `log += item`, `name = hello {who}` in actions and `async` routines; `q, r = divide(17, 5)` receives several return values. Unknown names get a "Did you mean …?" error.
+- **`{name}` text holes** everywhere (`text = Hello {name}`); `${…}` still works. Text, buttons, `if` and `for` over runtime `state` are reactive. `computed = total: price * qty` keeps a state up to date.
+- **Functions** return several values (`return = a, b`) and share one expression engine at compile time and runtime.
+- **Standard library**: `json*`, `now`, `uuid`, `random`, `env`, `fileList/Copy/Move/Size`, `dir*`, `proc*` (run, start, read, write, wait, kill) and `shared*`/`queue*` plus `lock = name (` for shared-memory threading.
+- **TLS sockets**: `tlsConnect` and `tlsListen` (.pfx certificate); all `tcp*` actions work on them.
+- **Themes** (`theme = dark (`, `@accent`, `setTheme`, `toggleTheme`, `{theme}`), **gradients** (`linear(90, #f00, #00f)`, `radial(...)`), **modal forms** (`modal = name (`, `showModal`, `closeModal`) and **responsive layouts** (`layout = wrap`, `layout = responsive(600)`).
+- **Hot reload**: `txl --watch` restarts the preview when a file changes and keeps the running app if the change has errors.
+- **Modules**: `import = helpers` finds `helpers.txl`, `modules/helpers.txl` or `lib/helpers.txl`; modules can ship functions, components, styles, themes and modals.
+- Devices: webcam (`cam*`), OpenCV (`cv*`), native keyboard (`kb*`), vJoy (`vjoy*`) and a `frame` element.
+- Example `Examples/NewSyntax`.
 
 ### Changed
 
-- Async routine parsing, task handling, timeouts, error reporting, and network connections are more reliable.
-- State updates and embedded HTML defaults are handled more consistently.
-- The CLI help lists `run`, `update`, and `uninstall` aliases with the project argument.
-- The website footer now reads "TXL ● Timexo Studios" and the documentation examples use routine-local socket connections.
+- The language is now called Terse eXtensible Language.
 
 ### Fixed
 
-- The `start` file from `info.json` now always controls window title, size, mode, and `main` styles; other `.txl` files cannot override them.
-- HTML/embed fragments containing only an `<iframe>` now fill the whole view without page margin, scrollbars, or a background around the frame.
-- The SDK uninstall preserves unrelated tools and files.
-- Generated applications no longer retain stale files from previous builds.
+- The `start` file from `info.json` now always controls window title, size, mode and `main` styles; other `.txl` files in the project (for example `test.txl`) can no longer override them.
+- HTML/embed fragments that contain only an `<iframe>` now fill the whole view: no page margin, no scrollbar and no background around the frame.
 
-### Validation
+### Changed
 
-- GitHub CI passed the solution build, regression suite, and AllFeatures syntax check.
-- Windows/.NET runtime behavior and WPF visuals still require validation on a Windows user session.
+- Website footer now reads "TXL ● Timexo Studios".
 
 ## [0.10.0] — 2026-11-28
 

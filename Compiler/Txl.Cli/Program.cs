@@ -8,7 +8,7 @@ if (command is "update" or "--update") return await CliUpdater.RunAsync();
 if (command is "version" or "--version" or "-v")
 {
     var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.1.0";
-    Console.WriteLine($"TXL {version.Split('+')[0]} (Timexo Language)");
+    Console.WriteLine($"TXL {version.Split('+')[0]} (Terse eXtensible Language)");
     return 0;
 }
 if (command is "uninstall" or "--uninstall")
@@ -18,8 +18,8 @@ if (command is "uninstall" or "--uninstall")
     if (unknown is not null) { Console.Error.WriteLine($"Unknown option for uninstall: {unknown}. Supported: --dry-run, --yes, --remove-sdk."); return 2; }
     return Uninstaller.Run(new UninstallOptions(flags.Contains("--dry-run"), flags.Contains("--yes") || flags.Contains("-y"), flags.Contains("--remove-sdk")));
 }
-command = command switch { "--build" => "build", "--check" => "check", "--preview" => "preview", "--run" => "run", _ => command };
-if (command is not ("check" or "build" or "run" or "preview"))
+command = command switch { "--build" => "build", "--check" => "check", "--preview" => "preview", "--run" => "run", "--watch" => "watch", "--dev" => "watch", _ => command };
+if (command is not ("check" or "build" or "run" or "preview" or "watch"))
 {
     Console.Error.WriteLine($"Unknown command: {args[0]}. Run 'txl --help' to see supported commands.");
     return 2;
@@ -31,6 +31,8 @@ if (!Directory.Exists(project))
     Console.Error.WriteLine($"TXL project folder not found: {project}\nCreate/open a project folder or pass its path, for example: txl --build ./MyApp");
     return 2;
 }
+
+if (command == "watch") return await HotReload.RunAsync(project);
 
 var validation = ProjectValidator.Validate(project);
 if (!PrintDiagnostics(validation.Diagnostics, project)) return 1;
@@ -102,10 +104,16 @@ try
     Directory.CreateDirectory(Path.GetDirectoryName(contentIcon)!);
     if (File.Exists(bundledIcon)) File.Copy(bundledIcon, contentIcon, true);
 
+    // OpenCV is large, so its packages are only added when a .txl file uses cam*, cv* or a frame element.
+    var usesVision = Directory.GetFiles(project, "*.txl", SearchOption.AllDirectories)
+        .Where(file => !Path.GetRelativePath(project, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(part => part is "dist" or ".txl-generated" or ".git" or "bin" or "obj"))
+        .Any(file => TxlRuntime.TxlDeviceOps.UsesVision(File.ReadAllText(file)));
+    // A previous build may have used the other OpenCV backend; two TxlVision classes would not compile.
+    foreach (var stale in Directory.GetFiles(generated, "TxlDevices.*.cs")) File.Delete(stale);
     await PackageRemoteFontsAsync(generated);
     File.WriteAllText(Path.Combine(generated, "Runtime.cs"), WpfEmitter.Emit(info, parsed.Program!, project, pagePrograms));
-    File.WriteAllText(Path.Combine(generated, "GeneratedApp.csproj"), WpfEmitter.ProjectFile(info));
-    foreach (var (supportName, supportContent) in WpfEmitter.SupportFiles()) File.WriteAllText(Path.Combine(generated, supportName), supportContent);
+    File.WriteAllText(Path.Combine(generated, "GeneratedApp.csproj"), WpfEmitter.ProjectFile(info, usesVision));
+    foreach (var (supportName, supportContent) in WpfEmitter.SupportFiles(usesVision)) File.WriteAllText(Path.Combine(generated, supportName), supportContent);
     if (command == "preview")
     {
         if (!OperatingSystem.IsWindows())
@@ -268,6 +276,7 @@ static bool PrintDiagnostics(IEnumerable<Diagnostic> diagnostics, string project
             var message when message.Contains("Cannot parse TXL statement", StringComparison.OrdinalIgnoreCase) => "TXL uses one statement per line. Elements use 'text = Hello'; blocks use 'group = name (' and close with ')'.",
             var message when message.Contains("Missing closing", StringComparison.OrdinalIgnoreCase) => "Add a standalone ')' to close the open block. Each style, actions, window, and group block needs its own closer.",
             var message when message.Contains("escapes project root", StringComparison.OrdinalIgnoreCase) => "Use an asset path relative to the project, such as assets/photo.png; do not use '..' to leave the project folder.",
+            var message when message.Contains("Unknown name", StringComparison.OrdinalIgnoreCase) => "Declare variables before using them: `state = count: 0` for saved app state, `let = count, 0` for a local variable inside a routine.",
             var message when message.Contains("info.json", StringComparison.OrdinalIgnoreCase) => "Check the project folder for info.json and verify its required fields and JSON syntax.",
             _ => null
         };
@@ -279,5 +288,5 @@ static bool PrintDiagnostics(IEnumerable<Diagnostic> diagnostics, string project
 
 static void Help()
 {
-    Console.WriteLine("TXL — Timexo Language\nUsage: txl <command> [project]\n\nCommands (project defaults to the current folder):\n  txl --build [project]    Build a self-contained Windows x64 app\n  txl --check [project]    Check project metadata and TXL syntax\n  txl --preview [project]  Run a native WPF preview (Windows only)\n  txl --update             Install the latest published TXL CLI release\n  txl --uninstall          Completely remove TXL from this user account (options: --dry-run, --yes, --remove-sdk)\n  txl --version            Print installed compiler version\n  txl --help               Show this help\n\nAliases: txl build|check|preview|run|update|uninstall [project]\n\nRequirements: .NET 9 SDK for building; internet access is required for --update; Windows is required to run or visually test WPF apps.");
+    Console.WriteLine("TXL — Terse eXtensible Language\nUsage: txl <command> [project]\n\nCommands (project defaults to the current folder):\n  txl --watch [project]    Hot reload: preview the app and restart it when a file changes\n  txl --build [project]    Build a self-contained Windows x64 app\n  txl --check [project]    Check project metadata and TXL syntax\n  txl --preview [project]  Run a native WPF preview (Windows only)\n  txl --update             Install the latest published TXL CLI release\n  txl --uninstall          Completely remove TXL from this user account (options: --dry-run, --yes, --remove-sdk)\n  txl --version            Print installed compiler version\n  txl --help               Show this help\n\nAliases: txl build|check|preview|run|update|uninstall [project]\n\nRequirements: .NET 9 SDK for building; internet access is required for --update; Windows is required to run or visually test WPF apps.");
 }

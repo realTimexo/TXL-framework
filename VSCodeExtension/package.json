@@ -1,9 +1,9 @@
 {
   "name": "txl-language",
   "displayName": "TXL Language Support",
-  "description": "Syntax highlighting and editor support for Timexo Language",
+  "description": "Syntax highlighting and editor support for Terse eXtensible Language",
   "icon": "icons/txl-language.png",
-  "version": "0.10.1",
+  "version": "0.10.0",
   "publisher": "timexo",
   "repository": {
     "type": "git",

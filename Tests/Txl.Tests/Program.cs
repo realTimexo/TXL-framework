@@ -139,7 +139,7 @@ Test("functions accept parameters, return values, and run at compile time and in
     var parsed = Parser.Parse(source);
     if (parsed.Program is null || FunctionCatalog.Definitions.Count != 1) throw new Exception(string.Join(";", parsed.Diagnostics));
     var emitted = WpfEmitter.Emit(new ProjectInfo("Test", "1.0.0", "TXL", "test", "main.txl", null, new WindowInfo()), parsed.Program, ".");
-    if (!emitted.Contains("12") || !emitted.Contains("CallFunction(A(0),functionArgs)") || !emitted.Contains("case \"add\"")) throw new Exception("compile-time or runtime function call path missing");
+    if (!emitted.Contains("12") || !emitted.Contains("CallFunction(") || !emitted.Contains("\"add\"")) throw new Exception("compile-time or runtime function call path missing");
     if (FunctionCatalog.InvokeCompileTime("add", new[] { "11", "4" }) != "15") throw new Exception("function argument binding/math failed");
 });
 
@@ -216,7 +216,7 @@ Test("project-relative modules load functions before the entry page is parsed", 
         var parsed = Parser.ParseAdditionalPage(source, "main.txl");
         if (parsed.Program is null) throw new Exception(string.Join(";", parsed.Diagnostics));
         var output = WpfEmitter.Emit(new ProjectInfo("Test", "1.0.0", "TXL", "test", "main.txl", null, new WindowInfo()), parsed.Program, directory);
-        if (!output.Contains("42") || !output.Contains("case \"double\"")) throw new Exception("the imported function was not available to the entry page");
+        if (!output.Contains("42") || !output.Contains("double")) throw new Exception("the imported function was not available to the entry page");
     }
     finally { Directory.Delete(directory, true); }
 });
@@ -463,6 +463,12 @@ Test("emitted app embeds the routines, ITxlHost and the virtual host for HTML", 
 
 foreach (var (asyncName, asyncBody) in AsyncRuntimeTests.All())
     Test(asyncName, () => asyncBody().WaitAsync(TimeSpan.FromSeconds(45)).GetAwaiter().GetResult());
+
+foreach (var (deviceName, deviceBody) in DeviceTests.All())
+    Test(deviceName, () => deviceBody().WaitAsync(TimeSpan.FromSeconds(45)).GetAwaiter().GetResult());
+
+foreach (var (stdName, stdBody) in StdlibTests.All())
+    Test(stdName, () => stdBody().WaitAsync(TimeSpan.FromSeconds(60)).GetAwaiter().GetResult());
 
 foreach (var (uninstallName, uninstallBody) in UninstallTests.All())
     Test(uninstallName, uninstallBody);

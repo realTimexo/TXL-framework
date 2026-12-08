@@ -6,9 +6,9 @@
     <Nullable>enable</Nullable>
     <AssemblyName>txl</AssemblyName>
     <RootNamespace>Txl</RootNamespace>
-    <Version>0.10.1</Version>
+    <Version>0.10.0</Version>
     <PackageId>Txl.Cli</PackageId>
-    <PackageVersion>0.10.1</PackageVersion>
+    <PackageVersion>0.10.0</PackageVersion>
     <Authors>Timexo</Authors>
     <Description>TXL compiler and CLI for native Windows WPF desktop applications.</Description>
     <PackageTags>TXL;compiler;WPF;Windows;CLI</PackageTags>
@@ -19,7 +19,9 @@
   </PropertyGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Txl.Tests" />
+    <Compile Remove="RuntimeWindows/**" />
     <EmbeddedResource Include="Runtime/*.cs" LogicalName="Runtime/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="RuntimeWindows/*.cs" LogicalName="RuntimeWindows/%(Filename)%(Extension)" />
     <None Update="Assets/txl.ico" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../README.md" Pack="true" PackagePath="README.md" />
   </ItemGroup>

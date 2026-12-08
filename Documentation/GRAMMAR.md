@@ -258,9 +258,7 @@ The standalone generated app runs on Windows. Cross-publishing on Linux is suppo
 
 ```txl
 onerror = report                       # global handler for failures nobody awaited
-async = report(message, source) (
-  append = log,[${source}] ${message} ·
-)
+async = report(message, source) ( append = log,[${source}] ${message} · )
 async = fetchUser(id) (
   httpGet = https://api.example.org/users/${id},raw
   return = ${raw}
@@ -270,24 +268,91 @@ async = main() (
   start = fetchUser(2) as b
   awaitAll = a,b
   await = a into first                 # or: await = fetchUser(3) into x
-  try (
-    timeout = 5000 (
-      await = fetchUser(9) into x
-    )
-  ) catch = problem (
-    set = err,${problem}
-  ) finally (
-    set = busy,false
-  )
+  try ( timeout = 5000 ( await = fetchUser(9) into x ) ) catch = problem ( set = err,${problem} ) finally ( set = busy,false )
 )
 ```
 
 - Routines: `async = name(params) ( ... )`. Statements: any normal action, `let = v,value`, `if/else`, `while`, `for = item in [a,b,c]`, `break`, `continue`, `return = value`, `throw = message`, `try/catch = name/finally`, `parallel ( ... )` (first failure cancels siblings), `timeout = ms ( ... )`.
-- Tasks: `start = routine(args) as handle`, `await = handle|routine(args) into var`, `awaitAll = a,b`, `awaitAny = a,b,winnerVar` (the last argument names the variable that receives the winning handle), `cancel = handle`. Locals are per task; recursion depth is limited to 200.
-- Workers: `workerStart = name,routine(args)`, `workerEvery = name,ms,routine()`, `workerPost = name,message`, `workerReceive = var,timeoutMs,okVar` (inside the worker routine), `workerStop = name`, `workerJoin = name`. Inboxes are bounded.
+- Tasks: `start = routine(args) as handle`, `await = handle|routine(args) into var`, `awaitAll = a,b`, `awaitAny = a,b into var`, `cancel = handle`. Locals are per task; recursion depth is limited to 200.
+- Workers: `worker = name,routine()`, `workerEvery = name,ms,routine()`, `workerPost = name,message`, `workerReceive = name,var,timeoutMs`, `workerStop = name`, `workerJoin = name`. Inboxes are bounded.
 - TCP: `tcpConnect = c,host,port,timeoutMs`, `tcpSendLine`, `tcpReadLine = c,var,timeoutMs`, `tcpSend`, `tcpReceive`, `tcpClose`, `tcpListen = server,port,handlerRoutine[,lan]`, `tcpAccept`, `tcpPort = server,var`, `tcpStop`. UDP: `udpBind`, `udpSend`, `udpReceive`, `udpClose`. Sockets are loopback-only unless the `lan` scope is given; at most 64 handles; reads are limited to 1 MiB.
-- Errors: unknown actions and wrong argument counts for routine calls are compile-time diagnostics (built-in actions are checked by name; their arguments at run time). Runtime errors are catchable with `try`/`catch`; unhandled ones go to `onerror`, otherwise to an error dialog.
+- Errors: unknown actions and wrong argument counts are compile-time diagnostics. Runtime errors are catchable with `try`/`catch`; unhandled ones go to `onerror`, otherwise to an error dialog.
 - Remaining limits: no TLS sockets, no shared-memory threading primitives; state writes are serialized and saved debounced and atomically.
+
+## Simple syntax (0.11)
+
+One rule for everything: `name = value`.
+
+```
+state = count: 0
+state = log: []
+computed = double: count * 2
+
+async = addLog() (
+  count += 1                    # also -=, *=, /=
+  newLog = Clicked {count} times
+  log += newLog                 # adds to a list
+  q, r = divide(17, 5)          # several return values
+)
+function = divide(a, b) (
+  return = floor(a / b), a - floor(a / b) * b
+)
+
+text = Hello {name}!            # {name} or ${name}; updates when the state changes
+if = isAdmin = true (
+  text = Welcome admin!
+) else (
+  text = No access
+)
+for = item in log (
+  text = {index}: {item}
+)
+```
+
+Assigning to a name that was never declared is an error with a hint: declare saved state with `state = name: value` or a routine local with `let = name, value`.
+
+### Themes, gradients, modals, responsive layout
+
+```
+theme = dark (
+  background = #111827
+  accent = #38bdf8
+)
+theme = light (
+  background = #f3f4f6
+  accent = #0369a1
+)
+style (
+  hero ( background = linear(135, @accent, #7c3aed) )   # radial(@a, @b) also works
+)
+modal = rename (
+  title = Rename
+  width = 360
+  input = Name (bind = name)
+  button = Done
+  action = closeModal()
+)
+group = bar (
+  layout = responsive(600)      # horizontal from 600 px wide, vertical below; layout = wrap also exists
+)
+button = Rename
+action = showModal(rename)
+button = Switch
+action = toggleTheme()          # or setTheme(light); the active theme is {theme}
+```
+
+### Standard library
+
+- JSON: `jsonGet = doc, user.name, out`, `jsonSet = doc, user.age, 36`, `jsonRemove`, `jsonCount`, `jsonKeys`, `jsonPretty`, `jsonValid`.
+- System: `now = out[, format]`, `uuid = out`, `random = out, min, max`, `env = NAME, out`, `sleep = ms`.
+- Files (inside the app data folder): `fileRead/Write/Append/Delete/Exists`, `fileList`, `fileCopy`, `fileMove`, `fileSize`, `dirCreate/Delete/Exists`.
+- Processes: `procRun = program, args, output[, exitCode[, timeoutMs]]`, `procStart = name, program, args`, `procRead`, `procWrite`, `procWait = name[, timeoutMs[, exitCode]]`, `procKill`, `procStatus`.
+- Network: `http*`, `tcp*`, `udp*`, and encrypted `tlsConnect = id, host, port[, timeoutMs][, insecure]` / `tlsListen = id, port, cert.pfx, password, handler`.
+- Shared memory: `sharedSet/Get/Remove`, atomic `sharedAdd = name, delta[, result]`, `queuePush/Pop/Count/Clear`, and `lock = name (` ... `)` around a block.
+
+### Modules
+
+`import = helpers` loads `helpers.txl`, `modules/helpers.txl` or `lib/helpers.txl`. Modules may define functions, async routines, components, styles, themes and modals. Run `txl --watch` for hot reload.
 
 ## Uninstalling
 

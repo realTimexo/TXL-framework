@@ -20,12 +20,10 @@ public sealed record StateVariable(string Name, string InitialValue, int Line) :
 public sealed record Repeat(string Expression, List<Node> Children, int Line) : Node(Line);
 public sealed record ForEach(string Variable, string Collection, List<Node> Children, int Line) : Node(Line);
 public sealed record ComponentCall(string Name, Dictionary<string, string> Arguments, int Line) : Node(Line);
-public sealed record FunctionReturn(string Expression, int Line) : Node(Line);
 public sealed record TryCatch(List<Node> TryChildren, string ErrorState, List<Node> CatchChildren, int Line) : Node(Line);
 public sealed record ThrowValue(string Message, int Line) : Node(Line);
-public sealed record FunctionDefinition(string Name, List<string> Parameters, string ReturnExpression, int Line);
 public sealed record ImportModule(string Path, int Line) : Node(Line);
-public sealed record ActionOperation(string Name, string Value);
+public sealed record ActionOperation(string Name, string Value, int Line = 0);
 public sealed record ProgramAst(List<Node> Nodes);
 public sealed record ParseResult(ProgramAst? Program, List<Diagnostic> Diagnostics);
 public sealed record WindowInfo(int Width = 900, int Height = 600, bool Resizable = true, string Background = "#20202A", string Mode = "normal", string? Title = null);
@@ -34,6 +32,12 @@ public sealed record ValidationResult(ProjectInfo? Info, List<Diagnostic> Diagno
 
 public static class Lexer
 {
+    private static readonly Regex InterpolationPattern = new(@"\\\{|(?<![\\$])\{([A-Za-z_][\w.]*)\}", RegexOptions.CultureInvariant);
+
+    /// <summary>`{name}` is the friendly form of `${name}`; `\{` writes a literal brace.</summary>
+    public static string NormalizeInterpolation(string text)
+        => text.IndexOf('{') < 0 ? text : InterpolationPattern.Replace(text, m => m.Value == "\\{" ? "{" : "${" + m.Groups[1].Value + "}");
+
     public static List<(Token Token, string File)> Lines(string text, string file, List<Diagnostic> diagnostics)
     {
         var output = new List<(Token, string)>();
@@ -70,7 +74,7 @@ public static class Lexer
                 diagnostics.Add(new(file, n + 1, start + 1, Severity.Error, "Unterminated quoted string."));
                 continue;
             }
-            var value = line[start..end].TrimEnd();
+            var value = NormalizeInterpolation(line[start..end].TrimEnd());
             if (value.Length > 0) output.Add((new Token(value, n + 1, start + 1), file));
         }
         return output;
@@ -82,7 +86,6 @@ public sealed class Parser
     private readonly List<(Token Token, string File)> lines;
     private readonly List<Diagnostic> diagnostics;
     private int position;
-    private int functionDepth;
     private int tryDepth;
     private bool closesWithInlineElse;
 
@@ -101,6 +104,8 @@ public sealed class Parser
         StyleCatalog.Reset();
         ActionCatalog.Reset();
         ComponentCatalog.Reset();
+        ThemeCatalog.Reset();
+        ModalCatalog.Reset();
         FunctionCatalog.Reset();
         RuntimeStateCatalog.Reset();
         WindowCatalog.Reset();
@@ -133,6 +138,16 @@ public sealed class Parser
                     else diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "An 'else (' block must immediately follow an 'if' block."));
                 }
                 return nodes;
+            }
+
+            var declared = DeclaredSetPattern.Match(source);
+            if (declared.Success) source = declared.Groups[1].Value.ToLowerInvariant() + " = " + declared.Groups[2].Value + ":" + declared.Groups[3].Value.Trim();
+
+            var actionDeclaration = Regex.Match(source, @"^action\s+([A-Za-z][\w-]*)\s*\(\s*(click|hover|keydown|change)\s*\)\s*\(?$", RegexOptions.IgnoreCase);
+            if (actionDeclaration.Success)
+            {
+                ReadActionDeclaration(file, token, actionDeclaration.Groups[1].Value, actionDeclaration.Groups[2].Value.ToLowerInvariant());
+                continue;
             }
 
             if (Regex.IsMatch(source, @"^style\s*\($", RegexOptions.IgnoreCase))
@@ -170,26 +185,23 @@ public sealed class Parser
             var function = Regex.Match(source, @"^function\s*=\s*([A-Za-z][\w-]*)\s*\(([^)]*)\)\s*\($", RegexOptions.IgnoreCase);
             if (function.Success)
             {
-                if (functionDepth > 0) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Nested function definitions are not supported; define each function at the top level."));
                 var name = function.Groups[1].Value;
                 var parameters = function.Groups[2].Value.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
                 if (parameters.Any(parameter => !Regex.IsMatch(parameter, @"^[A-Za-z_][\w]*$")) || parameters.Distinct(StringComparer.OrdinalIgnoreCase).Count() != parameters.Count)
                     diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Function parameters must be unique identifiers separated by commas."));
-                functionDepth++;
-                var body = ReadBlock(true);
-                functionDepth--;
-                var returns = body.OfType<FunctionReturn>().ToArray();
-                if (returns.Length != 1 || body.Count != 1)
-                    diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "A function currently requires exactly one `return = expression` line."));
-                else if (!FunctionCatalog.Definitions.TryAdd(name, new FunctionDefinition(name, parameters, returns[0].Expression, token.Line)))
-                    diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Function '{name}' is already defined."));
+                var body = ReadSteps(file, token, name, 0, out var functionEnd, out _);
+                if (functionEnd != BlockEnd.Close) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Function '{name}' must end with a plain `)`."));
+                foreach (var (problemLine, message) in TxlFunctionTable.Check(body)) diagnostics.Add(new(file, problemLine, 1, Severity.Error, message));
+                if (!ContainsReturn(body)) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Function '{name}' never returns a value. Add `return = expression`."));
+                if (FunctionCatalog.Definitions.ContainsKey(name)) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Function '{name}' is already defined."));
+                else if (KnownActions.IsKnown(name)) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"'{name}' is a built-in action name; choose another name for the function."));
+                else FunctionCatalog.Definitions[name] = new TxlRoutine { Name = name, Parameters = parameters, Body = body, Line = token.Line, File = file };
                 continue;
             }
 
-            if (TryAssignment(source, "return", out var returned))
+            if (TryAssignment(source, "return", out _))
             {
-                if (functionDepth == 0) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "`return` can only be used inside a function definition."));
-                else nodes.Add(new FunctionReturn(returned, token.Line));
+                diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "`return` can only be used inside a function (`function = name(a) (`) or an async routine."));
                 continue;
             }
 
@@ -220,6 +232,8 @@ public sealed class Parser
             if (TryAssignment(source, "import", out var importPath))
             {
                 importPath = Unquote(importPath);
+                // `import = helpers` is short for modules/helpers.txl (or helpers.txl / lib/helpers.txl, whichever exists).
+                if (importPath.Length > 0 && !importPath.EndsWith(".txl", StringComparison.OrdinalIgnoreCase) && !importPath.Contains(':')) importPath += ".txl";
                 if (Path.IsPathRooted(importPath) || importPath.Contains(':') || !importPath.EndsWith(".txl", StringComparison.OrdinalIgnoreCase) || importPath.Split('/', '\\').Any(part => part is ".." or ""))
                     diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Module imports must be project-relative `.txl` paths that stay inside the project, such as `modules/helpers.txl`."));
                 else nodes.Add(new ImportModule(importPath, token.Line));
@@ -230,6 +244,45 @@ public sealed class Parser
             {
                 diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "An 'else (' block must immediately follow an 'if = condition (' block."));
                 ReadBlock(true);
+                continue;
+            }
+
+            var themeBlock = Regex.Match(source, @"^theme\s*=\s*([A-Za-z][\w-]*)\s*\($", RegexOptions.IgnoreCase);
+            if (themeBlock.Success)
+            {
+                var themeName = themeBlock.Groups[1].Value;
+                if (ThemeCatalog.Themes.ContainsKey(themeName)) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Theme '{themeName}' is already defined."));
+                var palette = ThemeCatalog.Themes.TryGetValue(themeName, out var existingTheme) ? existingTheme : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var closed = false;
+                while (position < lines.Count)
+                {
+                    var (themeToken, _) = lines[position++];
+                    var themeLine = themeToken.Value.Trim();
+                    if (themeLine == ")") { closed = true; break; }
+                    var entry = Regex.Match(themeLine, @"^([A-Za-z][\w-]*)\s*(?::|=)\s*(.+)$");
+                    if (!entry.Success) { diagnostics.Add(new(file, themeToken.Line, themeToken.Column, Severity.Error, "Expected a theme colour such as `background = #101018` or `accent = #4aa3ff`.")); continue; }
+                    palette[entry.Groups[1].Value] = Unquote(entry.Groups[2].Value);
+                }
+                if (!closed) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Missing closing ')' for theme '{themeName}'."));
+                ThemeCatalog.Themes[themeName] = palette;
+                continue;
+            }
+            var modalBlock = Regex.Match(source, @"^modal\s*=\s*([A-Za-z][\w-]*)\s*\($", RegexOptions.IgnoreCase);
+            if (modalBlock.Success)
+            {
+                var modalName = modalBlock.Groups[1].Value;
+                var modalProps = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                var modalBody = ReadBlock(true, modalProps);
+                if (ModalCatalog.Definitions.ContainsKey(modalName)) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Modal '{modalName}' is already defined."));
+                else ModalCatalog.Definitions[modalName] = new ModalDefinition(modalBody, modalProps, token.Line);
+                continue;
+            }
+            var computedState = Regex.Match(source, @"^computed\s*=\s*([A-Za-z_]\w*)\s*:\s*(.+)$", RegexOptions.IgnoreCase);
+            if (computedState.Success)
+            {
+                var computedName = computedState.Groups[1].Value;
+                if (RuntimeStateCatalog.Initial.ContainsKey(computedName)) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"'{computedName}' is already declared as a state."));
+                else { RuntimeStateCatalog.Computed[computedName] = computedState.Groups[2].Value.Trim(); RuntimeStateCatalog.Initial[computedName] = ""; nodes.Add(new StateVariable(computedName, "", token.Line)); }
                 continue;
             }
 
@@ -334,7 +387,7 @@ public sealed class Parser
             {
                 var kind = element.Groups[1].Value.ToLowerInvariant();
                 if (kind == "embed") kind = "html";
-                if (kind is not ("text" or "button" or "image" or "video" or "html" or "embed" or "input" or "checkbox" or "list" or "line" or "space"))
+                if (kind is not ("text" or "button" or "image" or "video" or "frame" or "html" or "embed" or "input" or "checkbox" or "list" or "line" or "space"))
                 {
                     diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Unknown command '{kind}'."));
                     continue;
@@ -378,11 +431,15 @@ public sealed class Parser
         return nodes;
     }
 
+
+    private static bool ContainsReturn(IEnumerable<TxlStep>? steps)
+        => steps is not null && steps.Any(step => step.Kind == "return" || ContainsReturn(step.Body) || ContainsReturn(step.Else));
+
     private enum BlockEnd { Close, Else, Catch, Finally, EndOfFile }
 
     private void ReadAsyncRoutine(string file, Token opening, string name, string parameterText)
     {
-        var parameters = parameterText.Trim().Length == 0 ? new List<string>() : parameterText.Split(',', StringSplitOptions.TrimEntries).ToList();
+        var parameters = parameterText.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
         if (parameters.Any(parameter => !Regex.IsMatch(parameter, @"^[A-Za-z_][\w]*$")) || parameters.Distinct(StringComparer.OrdinalIgnoreCase).Count() != parameters.Count)
             diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, "Async routine parameters must be unique identifiers separated by commas."));
         var body = ReadSteps(file, opening, name, 0, out var end, out _);
@@ -476,9 +533,10 @@ public sealed class Parser
                 if (step.Catch is null && step.Finally is null) Error("A `try (` block needs a `catch = name (` and/or a `finally (` block.");
                 steps.Add(step); continue;
             }
-            if ((m = Regex.Match(source, @"^(parallel|timeout)\s*(?:=\s*(.*?))?\s*\($", RegexOptions.IgnoreCase)).Success)
+            if ((m = Regex.Match(source, @"^(parallel|timeout|lock)\s*(?:=\s*(.*?))?\s*\($", RegexOptions.IgnoreCase)).Success)
             {
                 step.Kind = m.Groups[1].Value.ToLowerInvariant(); step.Args = m.Groups[2].Value;
+                if (step.Kind == "lock" && step.Args.Length == 0) Error("lock needs a name: `lock = counter (`.");
                 if (step.Kind == "timeout" && step.Args.Length == 0) Error("timeout needs a duration in milliseconds: `timeout = 3000 (`.");
                 step.Body = ReadSteps(file, token, routine, loopDepth, out var blockEnd, out _);
                 if (blockEnd != BlockEnd.Close) Error($"A `{step.Kind}` block must end with a plain `)`.");
@@ -495,11 +553,26 @@ public sealed class Parser
                 if (loopDepth == 0) Error($"`{source.ToLowerInvariant()}` can only be used inside a while, repeat or for block.");
                 step.Kind = source.ToLowerInvariant(); steps.Add(step); continue;
             }
+            var stepCompound = CompoundAssignPattern.Match(source);
+            if (stepCompound.Success && TryParseOperation(source, "", out var compoundName, out var compoundValue))
+            {
+                step.Kind = "op"; step.Name = compoundName; step.Args = compoundValue; steps.Add(step); continue;
+            }
+            var stepMany = MultiAssignPattern.Match(source);
+            if (stepMany.Success)
+            {
+                step.Kind = "op"; step.Name = "assignMany"; step.Args = Regex.Replace(stepMany.Groups[1].Value, @"\s+", "") + TxlArgs.AssignSeparator + stepMany.Groups[2].Value.Trim(); steps.Add(step); continue;
+            }
+            var stepDeclared = DeclaredSetPattern.Match(source);
+            if (stepDeclared.Success && stepDeclared.Groups[1].Value.Equals("set", StringComparison.OrdinalIgnoreCase))
+            {
+                step.Kind = "op"; step.Name = "set"; step.Args = stepDeclared.Groups[2].Value + "," + Unquote(stepDeclared.Groups[3].Value); steps.Add(step); continue;
+            }
             m = Regex.Match(source, @"^([A-Za-z][\w-]*)\s*(?:=|:)\s*(.*)$", RegexOptions.Singleline);
             var call = Regex.Match(source, @"^([A-Za-z][\w-]*)\((.*)\)$", RegexOptions.Singleline);
             if (!m.Success && call.Success) m = call;
             if (!m.Success) { Error($"Cannot parse async routine statement: '{source}'. Use `action = arguments`, `action(arguments)`, or a control block such as `if = condition (`."); continue; }
-            var keyword = m.Groups[1].Value; var value = UnquoteSingle(m.Groups[2].Value.Trim());
+            var keyword = m.Groups[1].Value; var value = Unquote(m.Groups[2].Value.Trim());
             switch (keyword.ToLowerInvariant())
             {
                 case "return": step.Kind = "return"; step.Args = value; break;
@@ -520,7 +593,11 @@ public sealed class Parser
                     if (step.Args.Length == 0) Error("start needs a routine call: `start = fetch(1) as job`.");
                     break;
                 }
-                default: step.Kind = "op"; step.Name = keyword; step.Args = value; break;
+                default:
+                    step.Kind = "op"; step.Name = keyword; step.Args = value;
+                    // `count = 5` (a name that is not an action) assigns to a state or local; the validator confirms it exists.
+                    if (m != call && !IsOperationName(keyword, "")) { step.Name = "assign"; step.Args = keyword + TxlArgs.AssignSeparator + value; }
+                    break;
             }
             steps.Add(step);
         }
@@ -604,10 +681,10 @@ public sealed class Parser
             var (token, _) = lines[position++];
             var source = token.Value.Trim();
             if (source == ")") return;
-            var heading = Regex.Match(source, @"^([A-Za-z][\w-]*)\((click|hover|keydown)\)\s*:\s*$", RegexOptions.IgnoreCase);
+            var heading = Regex.Match(source, @"^([A-Za-z][\w-]*)\((click|hover|keydown|change)\)\s*:\s*$", RegexOptions.IgnoreCase);
             if (!heading.Success)
             {
-                diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Expected an event section such as 'card(click):' or 'card(hover):'."));
+                diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Expected an event section such as 'card(click):' or 'card(hover):'. (Newer style: `action card(click) (` ... `)`.)"));
                 continue;
             }
             var className = heading.Groups[1].Value;
@@ -617,26 +694,78 @@ public sealed class Parser
                 var (operationToken, _) = lines[position++];
                 var operationLine = operationToken.Value.Trim();
                 if (operationLine == ")") return;
-                if (Regex.IsMatch(operationLine, @"^[A-Za-z][\w-]*\((click|hover|keydown)\)\s*:\s*$", RegexOptions.IgnoreCase))
+                if (Regex.IsMatch(operationLine, @"^[A-Za-z][\w-]*\((click|hover|keydown|change)\)\s*:\s*$", RegexOptions.IgnoreCase))
                 {
                     position--;
                     break;
                 }
-                var operation = Regex.Match(operationLine, @"^([A-Za-z][\w-]*)\s*(?:=|:)\s*(.*)$");
-                if (!operation.Success)
-                {
-                    diagnostics.Add(new(file, operationToken.Line, operationToken.Column, Severity.Error, "Expected an action or hover style such as 'open = https://example.com' or 'color = red'."));
-                    continue;
-                }
-                var operationName = operation.Groups[1].Value;
-                var operationValue = Unquote(operation.Groups[2].Value);
-                CheckProperty(file, operationToken, operationName, operationValue);
-                ActionCatalog.Add(className, eventName, operationName, operationValue);
-                if (eventName == "hover") StyleCatalog.Add("__hover_" + className, operationName, operationValue);
+                AddOperation(file, operationToken, className, eventName, operationLine);
             }
         }
         diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, "Missing closing ')' for the actions block."));
     }
+
+
+    private static readonly Regex MultiAssignPattern = new(@"^([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)+)\s*=\s*(.+)$", RegexOptions.Singleline | RegexOptions.CultureInvariant);
+    private static readonly Regex DeclaredSetPattern = new(@"^(set|state)\s+([A-Za-z_]\w*)\s*(?::|=)\s*(.*)$", RegexOptions.IgnoreCase | RegexOptions.Singleline);
+    private static readonly Regex CompoundAssignPattern = new(@"^([A-Za-z_]\w*)\s*(\+=|-=|\*=|/=)\s*(.*)$", RegexOptions.Singleline);
+
+    private void ReadActionDeclaration(string file, Token opening, string className, string eventName)
+    {
+        while (position < lines.Count)
+        {
+            var (token, _) = lines[position++];
+            var source = token.Value.Trim();
+            if (source == ")") return;
+            AddOperation(file, token, className, eventName, source);
+        }
+        diagnostics.Add(new(file, opening.Line, opening.Column, Severity.Error, $"Missing closing ')' for action '{className}'. End the action with a line that contains only `)`."));
+    }
+
+    private void AddOperation(string file, Token token, string className, string eventName, string line)
+    {
+        if (!TryParseOperation(line, eventName, out var name, out var value))
+        {
+            diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Cannot read '{line}'. Write an action (`alert = Saved`), an assignment (`count += 1`), or a call (`save(1)`)."));
+            return;
+        }
+        CheckProperty(file, token, name, value);
+        ActionCatalog.Add(className, eventName, name, value, token.Line);
+        if (eventName == "hover") StyleCatalog.Add("__hover_" + className, name, value);
+    }
+
+    /// <summary>Reads one action line: `name = args`, `name(args)`, `x = value`, `x += value`, `set x = value`.</summary>
+    internal static bool TryParseOperation(string line, string eventName, out string name, out string value)
+    {
+        name = value = "";
+        var compound = CompoundAssignPattern.Match(line);
+        if (compound.Success)
+        {
+            name = compound.Groups[2].Value switch { "+=" => "assignAdd", "-=" => "assignSub", "*=" => "assignMul", _ => "assignDiv" };
+            value = compound.Groups[1].Value + TxlArgs.AssignSeparator + Unquote(compound.Groups[3].Value);
+            return true;
+        }
+        var many = MultiAssignPattern.Match(line);
+        if (many.Success) { name = "assignMany"; value = Regex.Replace(many.Groups[1].Value, @"\s+", "") + TxlArgs.AssignSeparator + many.Groups[2].Value.Trim(); return true; }
+        var declared = DeclaredSetPattern.Match(line);
+        if (declared.Success && declared.Groups[1].Value.Equals("set", StringComparison.OrdinalIgnoreCase)) { name = "set"; value = declared.Groups[2].Value + "," + Unquote(declared.Groups[3].Value); return true; }
+        var assignment = Regex.Match(line, @"^([A-Za-z_][\w-]*)\s*(?:=|:)\s*(.*)$", RegexOptions.Singleline);
+        if (assignment.Success)
+        {
+            name = assignment.Groups[1].Value;
+            value = Unquote(assignment.Groups[2].Value);
+            if (eventName != "hover" && !IsOperationName(name, eventName)) { value = name + TxlArgs.AssignSeparator + value; name = "assign"; }
+            return true;
+        }
+        var call = Regex.Match(line, @"^([A-Za-z][\w-]*)\((.*)\)$", RegexOptions.Singleline);
+        if (call.Success) { name = call.Groups[1].Value; value = call.Groups[2].Value; return true; }
+        return false;
+    }
+
+    /// <summary>True for names that are actions, properties or keyword lines; anything else on the left of `=` is an assignment to a state.</summary>
+    internal static bool IsOperationName(string name, string eventName)
+        => KnownActions.IsKnown(name) || IsKnownProperty(name) || (eventName == "keydown" && name.Equals("key", StringComparison.OrdinalIgnoreCase))
+           || name.ToLowerInvariant() is "let" or "return" or "throw" or "await" or "start" or "delay" or "log";
 
     private static Dictionary<string, string> ParseArguments(string input)
     {
@@ -724,11 +853,11 @@ public sealed class Parser
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Alignment must be left, center, right, or stretch."));
         if (normalized == "cursor" && value.ToLowerInvariant() is not ("pointer" or "hand" or "arrow" or "appstarting" or "cross" or "help" or "text" or "ibeam" or "no" or "sizeall" or "sizenesw" or "sizens" or "sizenwse" or "sizewe" or "up" or "wait" or "none" or "pen" or "scrollall" or "scrolln" or "scrollne" or "scrollns" or "scrollnw" or "scrolls" or "scrollse" or "scrollsw" or "scrollw" or "scrollwe"))
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Cursor must be pointer, hand, arrow, text, wait, cross, help, no, sizeall, a resize cursor, a scroll cursor, up, none, pen, or appstarting."));
-        if (normalized == "layout" && value.ToLowerInvariant() is not ("vertical" or "horizontal" or "absolute" or "canvas"))
-            diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Layout must be vertical, horizontal, or absolute."));
-        if (normalized is "border" or "stroke" && !Regex.IsMatch(value, @"^(?:(?:\d+(?:\.\d+)?\s+)?(?:solid\s+)?)?(?:#[0-9a-fA-F]{3,8}|[A-Za-z][A-Za-z0-9 _-]*)$"))
+        if (normalized == "layout" && !Regex.IsMatch(value.Trim(), @"^(?:vertical|horizontal|absolute|canvas|wrap|responsive(?:\(\s*\d+\s*\))?)$", RegexOptions.IgnoreCase))
+            diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Layout must be vertical, horizontal, absolute, wrap, or responsive(width) — responsive(600) is horizontal when the window is at least 600 wide."));
+        if (normalized is "border" or "stroke" && !Regex.IsMatch(value, @"^(?:(?:\d+(?:\.\d+)?\s+)?(?:solid\s+)?)?(?:#[0-9a-fA-F]{3,8}|@[\w-]+|[A-Za-z][A-Za-z0-9 _-]*)$"))
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Border/stroke must be a color or a width and color, such as '1 #333333'."));
-        if (normalized == "shadow" && !Regex.IsMatch(value, @"^(?:none|(?:(?:\d+(?:\.\d+)?\s+){0,2})(?:#[0-9a-fA-F]{3,8}|[A-Za-z][A-Za-z0-9 _-]*))$", RegexOptions.IgnoreCase))
+        if (normalized == "shadow" && !Regex.IsMatch(value, @"^(?:none|(?:(?:\d+(?:\.\d+)?\s+){0,2})(?:#[0-9a-fA-F]{3,8}|@[\w-]+|[A-Za-z][A-Za-z0-9 _-]*))$", RegexOptions.IgnoreCase))
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Shadow must be a color or 'depth blur color', such as '4 12 #00000066'."));
         if ((normalized is "autoplay" or "loop") && !bool.TryParse(value, out _))
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Property '{name}' must be true or false."));
@@ -741,15 +870,7 @@ public sealed class Parser
         return match.Success;
     }
 
-    private static bool IsKnownProperty(string name) => name.ToLowerInvariant() is "font" or "size" or "color" or "background" or "weight" or "radius" or "padding" or "margin" or "width" or "height" or "opacity" or "align" or "shadow" or "border" or "stroke" or "hover" or "cursor" or "layout" or "x" or "y" or "position";
-
-    /// <summary>Like <see cref="Unquote"/>, but leaves `"a","b"` alone: those outer quotes belong to two separate arguments.</summary>
-    private static string UnquoteSingle(string value)
-    {
-        value = value.Trim();
-        if (value.Length >= 2 && (value[0] == '"' || value[0] == '\'') && value[^1] == value[0] && value.IndexOf(value[0], 1, value.Length - 2) >= 0) return value;
-        return Unquote(value);
-    }
+    private static bool IsKnownProperty(string name) => name.ToLowerInvariant() is "font" or "size" or "color" or "background" or "weight" or "radius" or "padding" or "margin" or "width" or "height" or "opacity" or "align" or "shadow" or "border" or "stroke" or "hover" or "cursor" or "layout" or "x" or "y" or "position" or "title";
 
     private static string Unquote(string value)
     {
@@ -772,13 +893,27 @@ public static class StyleCatalog
 public static class ActionCatalog
 {
     public static readonly Dictionary<string, List<ActionOperation>> Actions = new(StringComparer.OrdinalIgnoreCase);
-    public static void Add(string className, string eventName, string name, string value)
+    public static void Add(string className, string eventName, string name, string value, int line = 0)
     {
         var key = className + "." + eventName;
         if (!Actions.TryGetValue(key, out var operations)) Actions[key] = operations = new List<ActionOperation>();
-        operations.Add(new ActionOperation(name, value));
+        operations.Add(new ActionOperation(name, value, line));
     }
     public static void Reset() => Actions.Clear();
+}
+
+public sealed record ModalDefinition(List<Node> Body, Dictionary<string, string> Properties, int Line);
+
+public static class ThemeCatalog
+{
+    public static readonly Dictionary<string, Dictionary<string, string>> Themes = new(StringComparer.OrdinalIgnoreCase);
+    public static void Reset() => Themes.Clear();
+}
+
+public static class ModalCatalog
+{
+    public static readonly Dictionary<string, ModalDefinition> Definitions = new(StringComparer.OrdinalIgnoreCase);
+    public static void Reset() => Definitions.Clear();
 }
 
 public static class ComponentCatalog
@@ -789,83 +924,27 @@ public static class ComponentCatalog
 
 public static class FunctionCatalog
 {
-    public static readonly Dictionary<string, FunctionDefinition> Definitions = new(StringComparer.OrdinalIgnoreCase);
-    public static void Reset() => Definitions.Clear();
+    public static readonly Dictionary<string, TxlRoutine> Definitions = new(StringComparer.OrdinalIgnoreCase);
+    private static TxlFunctionTable? table;
+    public static void Reset() { Definitions.Clear(); table = null; }
+
+    public static TxlFunctionTable Table => table is not null && table.Count == Definitions.Count ? table : table = new TxlFunctionTable(Definitions.Values);
 
     public static bool TryParseCall(string expression, out string name, out List<string> arguments)
     {
-        var match = Regex.Match(expression.Trim(), @"^([A-Za-z][\w-]*)\((.*)\)$");
+        var match = Regex.Match(expression.Trim(), @"^([A-Za-z][\w-]*)\((.*)\)$", RegexOptions.Singleline);
         name = match.Success ? match.Groups[1].Value : string.Empty;
-        arguments = match.Success ? SplitArguments(match.Groups[2].Value) : new List<string>();
+        arguments = match.Success ? TxlExpression.SplitTop(match.Groups[2].Value) : new List<string>();
+        if (match.Success && match.Groups[2].Value.Trim().Length == 0) arguments = new List<string>();
         return match.Success;
     }
 
+    /// <summary>Calls a user function while compiling. Several return values come back as a JSON array.</summary>
     public static string InvokeCompileTime(string name, IReadOnlyList<string> arguments, int depth = 0)
-    {
-        if (depth >= 32) throw new InvalidOperationException("TXL function calls exceeded the maximum recursion depth of 32.");
-        if (!Definitions.TryGetValue(name, out var function)) throw new InvalidOperationException($"Unknown TXL function '{name}'.");
-        if (arguments.Count != function.Parameters.Count) throw new InvalidOperationException($"Function '{name}' expects {function.Parameters.Count} argument(s), but received {arguments.Count}.");
-        var scope = function.Parameters.Select((parameter, index) => (parameter, value: arguments[index]))
-            .ToDictionary(pair => pair.parameter, pair => pair.value, StringComparer.OrdinalIgnoreCase);
-        var expanded = Regex.Replace(function.ReturnExpression, @"\$\{([^{}]+)\}", match =>
-        {
-            var expression = match.Groups[1].Value.Trim();
-            if (scope.TryGetValue(expression, out var value)) return value;
-            if (TryParseCall(expression, out var nestedName, out var nestedArguments))
-                return InvokeCompileTime(nestedName, nestedArguments.Select(argument => ResolveArgument(argument, scope, depth + 1)).ToArray(), depth + 1);
-            return string.Empty;
-        });
-        return EvaluateArithmetic(expanded);
-    }
+        => Table.CallText(name, arguments, depth);
 
-    private static string ResolveArgument(string argument, Dictionary<string, string> scope, int depth)
-    {
-        argument = argument.Trim().Trim('"', '\'');
-        if (scope.TryGetValue(argument, out var value)) return value;
-        if (TryParseCall(argument, out var name, out var arguments))
-            return InvokeCompileTime(name, arguments.Select(item => ResolveArgument(item, scope, depth + 1)).ToArray(), depth + 1);
-        return argument;
-    }
-
-    private static string EvaluateArithmetic(string expression)
-    {
-        var match = Regex.Match(expression.Trim(), @"^(-?(?:\d+(?:\.\d*)?|\.\d+))\s*([+*/-])\s*(-?(?:\d+(?:\.\d*)?|\.\d+))$");
-        if (!match.Success || !double.TryParse(match.Groups[1].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var left)
-            || !double.TryParse(match.Groups[3].Value, NumberStyles.Float, CultureInfo.InvariantCulture, out var right)) return expression;
-        var result = match.Groups[2].Value switch
-        {
-            "+" => left + right,
-            "-" => left - right,
-            "*" => left * right,
-            "/" when right != 0 => left / right,
-            "/" => throw new DivideByZeroException("TXL function divided by zero."),
-            _ => double.NaN
-        };
-        return double.IsFinite(result) ? result.ToString("G", CultureInfo.InvariantCulture) : throw new InvalidOperationException("TXL function returned a non-finite numeric result.");
-    }
-
-    private static List<string> SplitArguments(string input)
-    {
-        var result = new List<string>();
-        var start = 0;
-        var depth = 0;
-        var quote = '\0';
-        for (var index = 0; index < input.Length; index++)
-        {
-            var current = input[index];
-            if (quote != '\0')
-            {
-                if (current == quote && (index == 0 || input[index - 1] != '\\')) quote = '\0';
-                continue;
-            }
-            if (current is '"' or '\'') quote = current;
-            else if (current is '(' or '[' or '{') depth++;
-            else if (current is ')' or ']' or '}') depth--;
-            else if (current == ',' && depth == 0) { result.Add(input[start..index].Trim()); start = index + 1; }
-        }
-        if (start < input.Length || input.Length > 0) result.Add(input[start..].Trim());
-        return result;
-    }
+    /// <summary>All return values of a function.</summary>
+    public static IReadOnlyList<string> InvokeAll(string name, IReadOnlyList<string> arguments) => Table.Call(name, arguments);
 }
 
 public static class RoutineCatalog
@@ -885,7 +964,8 @@ public static class KnownActions
         "open", "alert", "success", "confirm", "prompt", "set", "append", "clear", "toggle", "math", "listAdd",
         "arrayAdd", "arrayGet", "arrayRemove", "objectSet", "objectGet", "objectRemove", "httpGet", "httpPost", "call",
         "fileWrite", "fileAppend", "fileRead", "fileDelete", "fileExists", "timerStart", "timerStop",
-        "dbExecute", "dbQuery", "dbScalar", "dbBegin", "dbCommit", "dbRollback", "page", "back", "throw", "try"
+        "dbExecute", "dbQuery", "dbScalar", "dbBegin", "dbCommit", "dbRollback", "page", "back", "throw", "try",
+        "setTheme", "toggleTheme", "showModal", "closeModal"
     };
     public static bool IsBuiltin(string name) => Builtins.Contains(name);
     public static bool IsKnown(string name) => Builtins.Contains(name) || TxlEngine.EngineOps.Contains(name) || RoutineCatalog.Definitions.ContainsKey(name);
@@ -898,7 +978,12 @@ public static class ActionValidator
     {
         var diagnostics = new List<Diagnostic>();
         foreach (var routine in RoutineCatalog.Definitions.Values)
+        {
+            Locals = new HashSet<string>(routine.Parameters, StringComparer.OrdinalIgnoreCase) { "item", "index", "error" };
+            CollectLocals(routine.Body, Locals);
             CheckSteps(routine.Body, routine.File, routine.Name, diagnostics);
+        }
+        Locals = null;
         if (RoutineCatalog.ErrorHandler is { } handler)
         {
             if (!RoutineCatalog.Definitions.TryGetValue(handler, out var routine))
@@ -917,6 +1002,65 @@ public static class ActionValidator
             }
         }
         return diagnostics;
+    }
+
+    [ThreadStatic] private static HashSet<string>? Locals;
+
+    private static void CollectLocals(IEnumerable<TxlStep>? steps, HashSet<string> into)
+    {
+        if (steps is null) return;
+        foreach (var step in steps)
+        {
+            if (step.Var is { Length: > 0 }) into.Add(step.Var);
+            if (step.Kind == "op" && step.Name.Equals("let", StringComparison.OrdinalIgnoreCase)) into.Add(TxlArgs.Split(step.Args).FirstOrDefault() ?? "");
+            CollectLocals(step.Body, into); CollectLocals(step.Else, into); CollectLocals(step.Catch, into); CollectLocals(step.Finally, into);
+        }
+    }
+
+    private static string? Suggest(string name, IEnumerable<string> candidates)
+    {
+        string? best = null; var bestDistance = 3;
+        foreach (var candidate in candidates)
+        {
+            var d = Distance(name.ToLowerInvariant(), candidate.ToLowerInvariant());
+            if (d < bestDistance) { bestDistance = d; best = candidate; }
+        }
+        return best;
+    }
+
+    internal static int Distance(string a, string b)
+    {
+        var row = new int[b.Length + 1];
+        for (var j = 0; j <= b.Length; j++) row[j] = j;
+        for (var i = 1; i <= a.Length; i++)
+        {
+            var diagonal = row[0]; row[0] = i;
+            for (var j = 1; j <= b.Length; j++)
+            {
+                var up = row[j];
+                row[j] = Math.Min(Math.Min(row[j] + 1, row[j - 1] + 1), diagonal + (a[i - 1] == b[j - 1] ? 0 : 1));
+                diagonal = up;
+            }
+        }
+        return row[b.Length];
+    }
+
+    private static void CheckAssignment(string name, List<string> args, string file, int line, string where, List<Diagnostic> diagnostics, Severity severity)
+    {
+        var joined = args.Count > 0 ? args[0] : "";
+        var at = joined.IndexOf(TxlArgs.AssignSeparator);
+        if (at < 0) return;
+        var targets = joined[..at].Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+        foreach (var target in targets)
+        {
+            if (Locals is not null && Locals.Contains(target)) continue;
+            if (RuntimeStateCatalog.Initial.ContainsKey(target) || RuntimeStateCatalog.Computed.ContainsKey(target)) continue;
+            var candidates = (Locals ?? new HashSet<string>()).Concat(RuntimeStateCatalog.Initial.Keys).Concat(RuntimeStateCatalog.Computed.Keys);
+            var hint = Suggest(target, candidates);
+            var message = $"Unknown name '{target}' in {where}." + (hint is null ? "" : $" Did you mean '{hint}'?")
+                + $" Declare it first with `state = {target}: value` (saved state) or `let = {target}, value` (local variable).";
+            diagnostics.Add(new(file, line, 1, severity, message));
+        }
     }
 
     private static void CheckNodes(IEnumerable<Node> nodes, string file, List<Diagnostic> diagnostics)
@@ -949,8 +1093,6 @@ public static class ActionValidator
                 case "op": CheckCall(step.Name, TxlArgs.Split(step.Args), file, step.Line, where, diagnostics, Severity.Error); break;
                 case "start":
                 case "await":
-                    if (step.Kind == "start" && !TxlArgs.TryParseCall(step.Args, out _, out _))
-                        diagnostics.Add(new(file, step.Line, 1, Severity.Error, $"start needs a routine call such as `start = fetch(1) as job` (in {where})."));
                     if (TxlArgs.TryParseCall(step.Args, out var name, out var args))
                     {
                         // `await = handle` waits for a task; only calls are checked here.
@@ -967,6 +1109,22 @@ public static class ActionValidator
 
     private static void CheckCall(string name, List<string> args, string file, int line, string where, List<Diagnostic> diagnostics, Severity severity, bool mustBeRoutine = false)
     {
+        if (name.StartsWith("assign", StringComparison.OrdinalIgnoreCase) && TxlStdlib.AllNames.Contains(name, StringComparer.OrdinalIgnoreCase))
+        {
+            CheckAssignment(name, args, file, line, where, diagnostics, severity);
+            return;
+        }
+        if (args.Count > 0 && !args[0].Contains("${") && (name.Equals("showModal", StringComparison.OrdinalIgnoreCase) || name.Equals("setTheme", StringComparison.OrdinalIgnoreCase)))
+        {
+            var isModal = name.Equals("showModal", StringComparison.OrdinalIgnoreCase);
+            var known = isModal ? ModalCatalog.Definitions.Keys : (IEnumerable<string>)ThemeCatalog.Themes.Keys;
+            if (!known.Contains(args[0], StringComparer.OrdinalIgnoreCase))
+            {
+                var guess = Suggest(args[0], known);
+                diagnostics.Add(new(file, line, 1, Severity.Error, $"Unknown {(isModal ? "modal" : "theme")} '{args[0]}' in {where}." + (guess is null ? $" Define it with `{(isModal ? "modal" : "theme")} = {args[0]} (`." : $" Did you mean '{guess}'?")));
+            }
+            return;
+        }
         if (RoutineCatalog.Definitions.TryGetValue(name, out var routine))
         {
             if (args.Count != routine.Parameters.Count)
@@ -978,20 +1136,27 @@ public static class ActionValidator
             diagnostics.Add(new(file, line, 1, Severity.Error, $"'{name}' is not an async routine (in {where}). Define it with `async = {name}(...) (`."));
             return;
         }
+        if (TxlDeviceOps.CheckArity(name, args.Count) is { } arity)
+        {
+            diagnostics.Add(new(file, line, 1, severity == Severity.Warning ? Severity.Warning : Severity.Error, arity + $" (in {where})"));
+            return;
+        }
         if (!KnownActions.IsKnown(name))
         {
-            diagnostics.Add(new(file, line, 1, severity, $"Unknown action '{name}' in {where}." + (severity == Severity.Warning ? " It will raise an error when it runs." : "")));
+            {
+            var guess = Suggest(name, KnownActions.Builtins.Concat(TxlEngine.EngineOps).Concat(RoutineCatalog.Definitions.Keys));
+            diagnostics.Add(new(file, line, 1, severity, $"Unknown action '{name}' in {where}." + (guess is null ? "" : $" Did you mean '{guess}'?") + (severity == Severity.Warning ? " It will raise an error when it runs." : "")));
+            }
             return;
         }
         // Routine references handed to workers and socket handlers are checked here so typos surface at compile time.
-        int handlerIndex = name.ToLowerInvariant() switch { "workerstart" => 1, "workerevery" => 2, "tcplisten" or "udpbind" => 2, _ => -1 };
+        int handlerIndex = name.ToLowerInvariant() switch { "workerstart" => 1, "workerevery" => 2, "tcplisten" or "udpbind" => 2, "tlslisten" => -1, _ => -1 };
         if (handlerIndex >= 0 && handlerIndex < args.Count)
         {
             var reference = args[handlerIndex];
             if (name.Equals("tcpListen", StringComparison.OrdinalIgnoreCase) || name.Equals("udpBind", StringComparison.OrdinalIgnoreCase))
             {
-                if (reference.Length == 0 || reference.Equals("local", StringComparison.OrdinalIgnoreCase) || reference.Equals("lan", StringComparison.OrdinalIgnoreCase)) return;
-                if (reference.EndsWith("()", StringComparison.Ordinal)) reference = reference[..^2].Trim(); // `echo()` means the handler routine `echo`
+                if (reference.Equals("local", StringComparison.OrdinalIgnoreCase) || reference.Equals("lan", StringComparison.OrdinalIgnoreCase)) return;
                 if (!TxlArgs.TryParseCall(reference, out var handlerName, out _) || !RoutineCatalog.Definitions.TryGetValue(handlerName, out var handler))
                     diagnostics.Add(new(file, line, 1, Severity.Error, $"{name} handler '{reference}' is not an async routine (in {where})."));
                 else if (handler.Parameters.Count > (name.Equals("udpBind", StringComparison.OrdinalIgnoreCase) ? 3 : 2))
@@ -1010,8 +1175,10 @@ public static class ActionValidator
 
 public static class RuntimeStateCatalog
 {
+    /// <summary>`computed = total: price * qty` — states that are recalculated whenever the states they use change.</summary>
+    public static readonly Dictionary<string, string> Computed = new(StringComparer.OrdinalIgnoreCase);
     public static readonly Dictionary<string, string> Initial = new(StringComparer.OrdinalIgnoreCase);
-    public static void Reset() => Initial.Clear();
+    public static void Reset() { Initial.Clear(); Computed.Clear(); }
 }
 
 public static class WindowCatalog

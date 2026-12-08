@@ -21,6 +21,10 @@ public static class ModuleLoader
         void Visit(string relativePath, bool isEntry)
         {
             var normalized = relativePath.Replace('\\', '/');
+            // Short names: `import = helpers` finds helpers.txl, modules/helpers.txl or lib/helpers.txl.
+            if (!isEntry && !normalized.Contains('/') && normalized.EndsWith(".txl", StringComparison.OrdinalIgnoreCase))
+                foreach (var folder in new[] { "", "modules/", "lib/" })
+                    if (File.Exists(Path.Combine(root, (folder + normalized).Replace('/', Path.DirectorySeparatorChar)))) { normalized = folder + normalized; break; }
             if (!TryResolve(normalized, out var fullPath, out var error))
             {
                 diagnostics.Add(new(relativePath, 1, 1, Severity.Error, error));
@@ -54,6 +58,7 @@ public static class ModuleLoader
                 var import = Regex.Match(token.Value.Trim(), @"^import\s*=\s*(.*)$", RegexOptions.IgnoreCase);
                 if (!import.Success) continue;
                 var importedPath = Unquote(import.Groups[1].Value.Trim()).Replace('\\', '/');
+                if (importedPath.Length > 0 && !importedPath.EndsWith(".txl", StringComparison.OrdinalIgnoreCase) && !importedPath.Contains(':')) importedPath += ".txl";
                 Visit(importedPath, isEntry: false);
             }
 

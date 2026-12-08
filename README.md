@@ -1,6 +1,6 @@
 <div align="center">
   <img src="VSCodeExtension/icons/txl-language.png" alt="TXL language icon" width="108" height="108">
-  <h1>TXL · Timexo Language</h1>
+  <h1>TXL · Terse eXtensible Language</h1>
   <p><strong>A small language for building native Windows desktop apps.</strong><br>Write readable TXL. Compile it into a self-contained WPF application.</p>
   <p>
     <a href="https://github.com/realTimexo/TXL-framework/releases"><img src="https://img.shields.io/github/v/release/realTimexo/TXL-framework?display_name=tag&label=latest%20release" alt="Latest GitHub release"></a>
