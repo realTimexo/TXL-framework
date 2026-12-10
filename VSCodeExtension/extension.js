@@ -177,6 +177,15 @@ async function mediaItems(document, position, beforeCursor, type) {
 }
 
 function activate(context) {
+  const coffee = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 0);
+  coffee.text = '$(coffee) Donate'; coffee.tooltip = 'Support TXL — buy me a coffee'; coffee.command = 'txl.donate'; coffee.show();
+  context.subscriptions.push(coffee, vscode.commands.registerCommand('txl.donate', () => vscode.env.openExternal(vscode.Uri.parse('https://timexo.wuaze.com/coffee'))));
+  try {
+    if (!context.globalState.get('txl.donateShown.0110')) {
+      context.globalState.update('txl.donateShown.0110', true);
+      vscode.window.showInformationMessage('TXL is free & open source. If it helps you, a coffee keeps it going ☕', 'Buy me a coffee').then(c => { if (c) vscode.commands.executeCommand('txl.donate'); });
+    }
+  } catch {}
   const selector = { language: 'txl', scheme: 'file' };
   context.subscriptions.push(vscode.commands.registerCommand('txl.preview', () => {
     const editor = vscode.window.activeTextEditor;

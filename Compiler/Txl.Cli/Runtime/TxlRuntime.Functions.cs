@@ -320,6 +320,9 @@ public sealed class TxlFunctionTable
     }
 }
 
+/// <summary>An error while evaluating a well-formed expression; it must not be mistaken for plain text.</summary>
+public sealed class TxlEvalException : InvalidOperationException { public TxlEvalException(string message) : base(message) { } }
+
 public static class TxlExpression
 {
     public static bool IsTrue(string text)
@@ -329,13 +332,13 @@ public static class TxlExpression
     }
 
     public static double ToNumber(string text)
-        => double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : throw new InvalidOperationException($"'{text}' is not a number.");
+        => double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) ? n : throw new TxlEvalException($"'{text}' is not a number.");
 
     public static bool IsNumber(string text) => double.TryParse(text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var n) && double.IsFinite(n);
 
     public static string Format(double number)
     {
-        if (!double.IsFinite(number)) throw new InvalidOperationException("The result is not a finite number (check for division by zero).");
+        if (!double.IsFinite(number)) throw new TxlEvalException("The result is not a finite number (check for division by zero).");
         if (number == Math.Floor(number) && Math.Abs(number) < 1e15) return ((long)number).ToString(CultureInfo.InvariantCulture);
         return number.ToString("0.###############", CultureInfo.InvariantCulture);
     }
@@ -444,10 +447,10 @@ public static class TxlExpression
             var value = parser.ParseAll();
             return value;
         }
-        catch (InvalidOperationException) when (LooksLikePlainText(expression))
+        catch (InvalidOperationException e) when (e is not TxlEvalException && LooksLikePlainText(expression))
         {
             // Plain words such as `not found` are text, not an expression.
-            return TxlText.Interpolate(expression, lookup, functions);
+            return TxlText.Interpolate(expression, lookup, functions, depth);
         }
     }
 
@@ -455,6 +458,7 @@ public static class TxlExpression
 
     private sealed class ExprParser
     {
+        private int skip; // > 0 while consuming a decided && / || right-hand side without evaluating it
         private readonly List<Tok> tokens; private int pos; private readonly Func<string, string?> lookup; private readonly TxlFunctionTable functions; private readonly int depth;
         public ExprParser(List<Tok> tokens, Func<string, string?> lookup, TxlFunctionTable functions, int depth) { this.tokens = tokens; this.lookup = lookup; this.functions = functions; this.depth = depth; }
         private Tok Peek => tokens[pos];
@@ -467,8 +471,8 @@ public static class TxlExpression
             return value;
         }
 
-        private string Or() { var left = And(); while (IsOp("||")) { pos++; var right = And(); left = Bool(IsTrue(left) || IsTrue(right)); } return left; }
-        private string And() { var left = Not(); while (IsOp("&&")) { pos++; var right = Not(); left = Bool(IsTrue(left) && IsTrue(right)); } return left; }
+        private string Or() { var left = And(); while (IsOp("||")) { pos++; if (skip == 0 && IsTrue(left)) { skip++; try { And(); } finally { skip--; } left = "true"; } else { var right = And(); left = Bool(IsTrue(left) || IsTrue(right)); } } return left; }
+        private string And() { var left = Not(); while (IsOp("&&")) { pos++; if (skip == 0 && !IsTrue(left)) { skip++; try { Not(); } finally { skip--; } left = "false"; } else { var right = Not(); left = Bool(IsTrue(left) && IsTrue(right)); } } return left; }
         private string Not() { if (IsOp("!")) { pos++; return Bool(!IsTrue(Not())); } return Compare(); }
         private static string Bool(bool b) => b ? "true" : "false";
 
@@ -495,6 +499,7 @@ public static class TxlExpression
             while (Peek.Type == T.Op && Peek.Text is "+" or "-")
             {
                 var op = tokens[pos++].Text; var right = Mul();
+                if (skip > 0) { left = "0"; continue; }
                 if (op == "+" && !(IsNumber(left) && IsNumber(right))) left += right;
                 else left = Format(op == "+" ? ToNumber(left) + ToNumber(right) : ToNumber(left) - ToNumber(right));
             }
@@ -507,6 +512,7 @@ public static class TxlExpression
             while (Peek.Type == T.Op && Peek.Text is "*" or "/" or "%")
             {
                 var op = tokens[pos++].Text; var right = Unary();
+                if (skip > 0) { left = "0"; continue; }
                 double a = ToNumber(left), b = ToNumber(right);
                 if (op != "*" && b == 0) throw new DivideByZeroException("Cannot divide by zero.");
                 left = Format(op == "*" ? a * b : op == "/" ? a / b : a % b);
@@ -548,6 +554,7 @@ public static class TxlExpression
 
         private string Variable(string name)
         {
+            if (skip > 0) return "0";
             if (name.Equals("true", StringComparison.OrdinalIgnoreCase)) return "true";
             if (name.Equals("false", StringComparison.OrdinalIgnoreCase)) return "false";
             var direct = lookup(name);
@@ -563,6 +570,7 @@ public static class TxlExpression
 
         private string CallFunction(string name, List<string> args)
         {
+            if (skip > 0) return "0";
             if (functions.TryGet(name, out _)) return functions.CallText(name, args, depth);
             return Builtin(name.ToLowerInvariant(), args, name);
         }
@@ -613,7 +621,7 @@ public static class TxlText
     private static readonly Regex Plain = new(@"^[A-Za-z_][\w.]*$", RegexOptions.CultureInvariant);
 
     /// <summary>Replaces `${name}` and `${expression}` in text. Plain names look up a value; anything else is evaluated (`${price * qty}`, `${double(21)}`).</summary>
-    public static string Interpolate(string text, Func<string, string?> lookup, TxlFunctionTable? functions = null)
+    public static string Interpolate(string text, Func<string, string?> lookup, TxlFunctionTable? functions = null, int depth = 0)
     {
         if (text.IndexOf("${", StringComparison.Ordinal) < 0) return text;
         return Hole.Replace(text, m =>
@@ -627,7 +635,7 @@ public static class TxlText
                 if (dot > 0 && lookup(inner[..dot]) is { } json) return TxlJson.Get(json, inner[(dot + 1)..]) ?? "";
                 return "";
             }
-            try { return TxlExpression.Evaluate(inner, lookup, functions); }
+            try { return TxlExpression.Evaluate(inner, lookup, functions, depth + 1); }
             catch (InvalidOperationException) { return ""; }
         });
     }

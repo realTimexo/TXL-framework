@@ -143,6 +143,7 @@ try
         return process.ExitCode;
     }
     Console.WriteLine($"[3/3] Build complete: {exePath}");
+    Console.WriteLine("☕ TXL is free. Like it? Support development: https://timexo.wuaze.com/coffee");
     if (command == "run")
     {
         if (OperatingSystem.IsWindows()) Process.Start(new ProcessStartInfo(exePath) { UseShellExecute = true });

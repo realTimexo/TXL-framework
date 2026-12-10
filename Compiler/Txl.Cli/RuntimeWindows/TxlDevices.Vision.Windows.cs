@@ -188,6 +188,53 @@ public sealed class TxlVision : ITxlCameraBackend, ITxlVisionBackend
         if (!ok) throw new InvalidOperationException($"Camera '{id}' does not support changing {property}.");
     }
 
+    public double GetProperty(string id, string property)
+    {
+        var camera = Get(id); var which = Prop(property);
+        lock (camera.Lock) return camera.Capture.Get(which);
+    }
+
+    /// <summary>Sets resolution and FPS and checks what the camera really uses. HD modes try MJPG first (USB 2 cameras only reach 30 FPS at 720p+ with it), then YUY2.</summary>
+    private static bool Apply(VideoCapture capture, int width, int height, int fps)
+    {
+        var codecs = width >= 1280 ? new[] { "MJPG", "YUY2" } : new[] { "", "MJPG" };
+        foreach (var codec in codecs)
+        {
+            if (codec.Length == 4) capture.Set(VideoCaptureProperties.FourCC, VideoWriter.FourCC(codec[0], codec[1], codec[2], codec[3]));
+            capture.Set(VideoCaptureProperties.FrameWidth, width); capture.Set(VideoCaptureProperties.FrameHeight, height);
+            if (fps > 0) capture.Set(VideoCaptureProperties.Fps, fps);
+            using (var flush = new Mat()) { capture.Read(flush); capture.Read(flush); } // drop frames still in the old mode
+            var okSize = Math.Abs(capture.Get(VideoCaptureProperties.FrameWidth) - width) < 1 && Math.Abs(capture.Get(VideoCaptureProperties.FrameHeight) - height) < 1;
+            var okFps = fps <= 0 || Math.Abs(capture.Get(VideoCaptureProperties.Fps) - fps) <= 1.5;
+            if (okSize && okFps) return true;
+        }
+        return false;
+    }
+
+    public bool SetMode(string id, int width, int height, int fps)
+    {
+        var camera = Get(id);
+        lock (camera.Lock) return Apply(camera.Capture, width, height, fps);
+    }
+
+    public TxlImage GetImage(string frame)
+    {
+        using var taken = Take(frame);
+        using var converted = taken.Channels() == 4 ? ToBgr(taken) : taken.Clone();
+        var image = new TxlImage(converted.Width, converted.Height, converted.Channels() == 1 ? 1 : 3);
+        using var continuous = converted.Clone();
+        Marshal.Copy(continuous.Data, image.Data, 0, image.Data.Length);
+        return image;
+    }
+
+    public void PutImage(string frame, TxlImage image)
+    {
+        var mat = new Mat(image.Height, image.Width, image.Channels == 1 ? MatType.CV_8UC1 : MatType.CV_8UC3);
+        Marshal.Copy(image.Data, 0, mat.Data, image.Data.Length);
+        Put(frame, mat);
+    }
+
+
     public string Status(string id)
     {
         lock (gate) { if (!cameras.TryGetValue(id, out var camera)) return "closed"; return camera.State; }

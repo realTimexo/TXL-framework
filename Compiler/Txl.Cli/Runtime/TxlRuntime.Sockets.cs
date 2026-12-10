@@ -99,7 +99,7 @@ internal sealed class TxlTcpConnection : IDisposable
         return new string(chars, 0, produced);
     }
 
-    public void Dispose() { closed = true; try { Client.Dispose(); } catch { } }
+    public void Dispose() { closed = true; try { Stream.Dispose(); } catch { } try { Client.Dispose(); } catch { } }
 }
 
 internal sealed class TxlTcpServer : IDisposable
@@ -130,11 +130,14 @@ public sealed partial class TxlEngine
     private readonly ConcurrentDictionary<string, TxlTcpServer> tcpServers = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, TxlUdpSocket> udpSockets = new(StringComparer.OrdinalIgnoreCase);
 
+    private int pendingAccepts;
+    private static bool Dispose(IDisposable d) { try { d.Dispose(); } catch { } return false; }
+
     private void EnsureHandleRoom(string id)
     {
         if (tcpConnections.ContainsKey(id) || tcpServers.ContainsKey(id) || udpSockets.ContainsKey(id))
             throw new InvalidOperationException($"A socket named '{id}' already exists. Close it first or choose another name.");
-        if (tcpConnections.Count + tcpServers.Count + udpSockets.Count >= MaxSocketHandles)
+        if (tcpConnections.Count + tcpServers.Count + udpSockets.Count + Volatile.Read(ref pendingAccepts) >= MaxSocketHandles)
             throw new InvalidOperationException($"At most {MaxSocketHandles} sockets can be open at once.");
     }
 

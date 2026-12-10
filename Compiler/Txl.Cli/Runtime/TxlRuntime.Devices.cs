@@ -20,6 +20,8 @@ public interface ITxlCameraBackend
     /// <summary>Grabs one frame into the named frame.</summary>
     Task ReadAsync(string id, string frame, CancellationToken ct);
     void SetProperty(string id, string property, double value);
+    double GetProperty(string id, string property);
+    bool SetMode(string id, int width, int height, int fps);
     /// <summary>closed, open, streaming or error.</summary>
     string Status(string id);
     void Close(string id);
@@ -30,6 +32,10 @@ public interface ITxlVisionBackend
 {
     /// <summary>Runs one cv* operation. Arguments are already resolved; paths are real file paths. Returns one value per output slot in TxlDeviceOps.Vision.</summary>
     IReadOnlyList<string> Execute(string op, IReadOnlyList<string> args);
+    /// <summary>A private copy of a frame as raw pixels (BGR or gray).</summary>
+    TxlImage GetImage(string frame);
+    /// <summary>Stores raw pixels as a frame and updates any frame element showing it.</summary>
+    void PutImage(string frame, TxlImage image);
 }
 
 public interface ITxlKeyboardBackend
@@ -104,18 +110,41 @@ public static class TxlDeviceOps
         ["cvText"] = new(4, 6, None),            // frame,text,x,y[,color[,scale]]
     };
 
-    public static readonly IReadOnlyList<string> Camera = new[] { "camList", "camOpen", "camStart", "camStop", "camRead", "camSet", "camStatus", "camClose" };
+    /// <summary>Image analysis that runs in portable C# (pixels, HSV, flood fill, integral images, moments, blobs, contours).</summary>
+    public static readonly IReadOnlyDictionary<string, Spec> Image = new Dictionary<string, Spec>(StringComparer.OrdinalIgnoreCase)
+    {
+        ["cvPixel"] = new(4, 6, new[] { 3, 4, 5 }),          // frame,x,y,outRed[,outGreen[,outBlue]]
+        ["cvPixelHsv"] = new(4, 6, new[] { 3, 4, 5 }),       // frame,x,y,outHue[,outSat[,outVal]]
+        ["cvSetPixel"] = new(4, 4, None),                    // frame,x,y,color
+        ["cvPixels"] = new(6, 6, new[] { 5 }),               // frame,x,y,width,height,outList   (#RRGGBB per pixel, max 64x64)
+        ["cvAreaRgb"] = new(6, 8, new[] { 5, 6, 7 }),        // frame,x,y,w,h,outRed[,outGreen[,outBlue]]  (w=h=0: whole frame)
+        ["cvAreaHsv"] = new(6, 8, new[] { 5, 6, 7 }),        // frame,x,y,w,h,outHue[,outSat[,outVal]]
+        ["cvToHsv"] = new(2, 2, None),                       // src,dst
+        ["cvFromHsv"] = new(2, 2, None),                     // src,dst
+        ["cvColorMask"] = new(6, 8, None),                   // src,dst,hue,sat,val,hueTol[,satTol[,valTol]]
+        ["cvAutoColor"] = new(8, 10, new[] { 5, 6, 7, 8, 9 }), // frame,x,y,w,h,outHue,outSat,outVal[,outTol[,outPercent]]
+        ["cvFloodFill"] = new(6, 8, new[] { 5, 6, 7 }),      // frame,x,y,tolerance,maskFrame,outArea[,outX[,outY]]
+        ["cvIntegral"] = new(2, 3, None),                    // frame,name[,channel]
+        ["cvIntegralSum"] = new(6, 8, new[] { 5, 6, 7 }),    // name,x,y,w,h,outSum[,outPercent[,outMean]]
+        ["cvMoments"] = new(4, 8, new[] { 1, 2, 3, 4, 5, 6, 7 }), // frame,outArea,outX,outY[,outAngle[,outMajor[,outMinor[,outRatio]]]]
+        ["cvBlobs"] = new(2, 4, new[] { 1 }),                // frame,outList[,minArea[,maxCount]]
+        ["cvContours"] = new(2, 4, new[] { 1 }),             // frame,outList[,minArea[,epsilon]]
+    };
+
+    public static readonly IReadOnlyList<string> Camera = new[] { "camList", "camOpen", "camStart", "camStop", "camRead", "camSet", "camStatus", "camClose", "camInfo", "camProp", "camMode", "camAuto", "camOnStatus", "camFrameInfo", "camBuffer", "camFrame", "camWait" };
+    public static readonly IReadOnlyList<string> Timing = new[] { "clock", "delayPrecise", "workerThread" };
+    public static readonly IReadOnlyList<string> Shift = new[] { "shiftNew", "shiftDelete", "shiftFeatures", "shiftSet", "shiftMapKey", "shiftMapButton", "shiftMapClear", "shiftTrain", "shiftTrainClear", "shiftSamples", "shiftRecord", "shiftFeed", "shiftLost", "shiftGear", "shiftStatus", "shiftOutput", "shiftReset", "shiftExport", "shiftImport", "shiftOnGear", "shiftOnStatus" };
     public static readonly IReadOnlyList<string> Keyboard = new[] { "kbPress", "kbDown", "kbUp", "kbCombo", "kbType", "kbReleaseAll", "kbIsDown" };
     public static readonly IReadOnlyList<string> Joystick = new[] { "vjoyEnabled", "vjoyStatus", "vjoyAcquire", "vjoyRelease", "vjoyAxis", "vjoyButton", "vjoyPress", "vjoyPov", "vjoyReset" };
 
     /// <summary>Every device operation name (used by KnownActions and the emitter).</summary>
-    public static IEnumerable<string> AllNames => Camera.Concat(Vision.Keys).Concat(Keyboard).Concat(Joystick);
+    public static IEnumerable<string> AllNames => Camera.Concat(Vision.Keys).Concat(Image.Keys).Concat(Timing).Concat(Shift).Concat(Keyboard).Concat(Joystick);
 
     /// <summary>True when the source uses anything that needs the OpenCV/camera runtime.</summary>
     public static bool UsesVision(string source)
         => VisionPattern.IsMatch(source) || FrameElementPattern.IsMatch(source);
 
-    private static readonly Regex VisionPattern = new(@"\b(" + string.Join("|", Camera.Concat(Vision.Keys)) + @")\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex VisionPattern = new(@"\b(" + string.Join("|", Camera.Concat(Vision.Keys).Concat(Image.Keys)) + @")\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     private static readonly Regex FrameElementPattern = new(@"^\s*frame\s*(\([^)]*\))?\s*=", RegexOptions.IgnoreCase | RegexOptions.Multiline | RegexOptions.CultureInvariant);
 
     /// <summary>Compile-time argument count check. Returns null when fine.</summary>
@@ -129,11 +158,14 @@ public static class TxlDeviceOps
 
     private static (int Min, int Max) Arity(string name)
     {
-        if (Vision.TryGetValue(name, out var spec)) return (spec.Min, spec.Max);
+        if (Vision.TryGetValue(name, out var spec) || Image.TryGetValue(name, out spec)) return (spec.Min, spec.Max);
         return name.ToLowerInvariant() switch
         {
             "camlist" => (1, 1), "camopen" => (2, 5), "camstart" => (1, 3), "camstop" => (1, 1), "camread" => (1, 2),
             "camset" => (3, 3), "camstatus" => (2, 2), "camclose" => (1, 1),
+            "caminfo" => (2, 4), "camprop" => (3, 3), "cammode" => (3, 5), "camauto" => (2, 5), "camonstatus" => (2, 2), "camframeinfo" => (2, 5), "cambuffer" => (2, 2), "camframe" => (3, 3), "camwait" => (1, 3),
+            "clock" => (1, 1), "delayprecise" => (1, 1), "workerthread" => (3, 4),
+            "shiftnew" => (1, 2), "shiftdelete" => (1, 1), "shiftfeatures" => (2, 9), "shiftset" => (3, 3), "shiftmapkey" => (3, 3), "shiftmapbutton" => (4, 4), "shiftmapclear" => (1, 2), "shifttrain" => (3, 10), "shifttrainclear" => (1, 2), "shiftsamples" => (3, 3), "shiftrecord" => (3, 5), "shiftfeed" => (2, 3), "shiftlost" => (1, 2), "shiftgear" => (2, 5), "shiftstatus" => (2, 2), "shiftoutput" => (2, 2), "shiftreset" => (1, 2), "shiftexport" => (2, 2), "shiftimport" => (2, 2), "shiftongear" => (2, 2), "shiftonstatus" => (2, 2),
             "kbpress" => (1, 2), "kbdown" => (1, 1), "kbup" => (1, 1), "kbcombo" => (1, 2), "kbtype" => (1, 2), "kbreleaseall" => (0, 0), "kbisdown" => (2, 2),
             "vjoyenabled" => (1, 1), "vjoystatus" => (2, 2), "vjoyacquire" => (1, 1), "vjoyrelease" => (1, 1), "vjoyaxis" => (3, 3),
             "vjoybutton" => (3, 3), "vjoypress" => (2, 3), "vjoypov" => (3, 3), "vjoyreset" => (1, 1),
@@ -262,16 +294,17 @@ public sealed partial class TxlEngine
     {
         var lower = op.ToLowerInvariant();
         if (TxlDeviceOps.Vision.TryGetValue(op, out var spec)) { RunVision(op, spec, args); return true; }
+        if (await TryExecuteVisionPlusAsync(op, args, ct).ConfigureAwait(true)) return true;
         switch (lower)
         {
             case "camlist": cameraUsed = true; SetOut(Arg(args, 0), string.Join(",", Camera.ListCameras())); return true;
             case "camopen": CameraOpen(args); return true;
             case "camstart": CameraStart(args); return true;
-            case "camstop": Camera.Stop(DeviceId(args, 0, "camera")); return true;
+            case "camstop": { var id = DeviceId(args, 0, "camera"); Camera.Stop(id); if (camStates.TryGetValue(id, out var state)) { state.StreamRequested = false; NotifyCamera(state, "open"); } return true; }
             case "camread": await CameraReadAsync(args, ct).ConfigureAwait(true); return true;
             case "camset": CameraSet(args); return true;
             case "camstatus": cameraUsed = true; SetOut(Arg(args, 1), Camera.Status(DeviceId(args, 0, "camera"))); return true;
-            case "camclose": { var id = DeviceId(args, 0, "camera"); Camera.Close(id); lock (deviceGate) openCameras.Remove(id); return true; }
+            case "camclose": { var id = DeviceId(args, 0, "camera"); Camera.Close(id); CameraClosed(id); lock (deviceGate) openCameras.Remove(id); return true; }
 
             case "kbpress": await KeyboardPressAsync(Arg(args, 0), HoldArg(args, 1, 30), ct).ConfigureAwait(true); return true;
             case "kbcombo": await KeyboardComboAsync(host.ResolveValue(Arg(args, 0)), HoldArg(args, 1, 30), ct).ConfigureAwait(true); return true;
@@ -330,6 +363,7 @@ public sealed partial class TxlEngine
         cameraUsed = true;
         Camera.Open(id, index, width, height, fps);
         lock (deviceGate) openCameras.Add(id);
+        CameraOpened(id, index, width, height, fps);
     }
 
     /// <summary>camStart = id[,fps[,routine(args)]] — continuous capture into the frame named like the camera.</summary>
@@ -359,7 +393,10 @@ public sealed partial class TxlEngine
             };
         }
         cameraUsed = true;
-        Camera.Start(id, fps, onFrame);
+        var state = OpenCamState(id);
+        state.StartFps = fps;
+        state.UserTrigger = onFrame;
+        StartCameraStream(state);
     }
 
     /// <summary>camRead = id[,frame]</summary>

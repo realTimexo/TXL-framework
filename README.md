@@ -8,6 +8,7 @@
     <img src="https://img.shields.io/badge/.NET-9.0-512BD4.svg" alt="Requires .NET 9 SDK to build">
     <a href="https://github.com/realTimexo/TXL-framework/actions/workflows/ci.yml"><img src="https://github.com/realTimexo/TXL-framework/actions/workflows/ci.yml/badge.svg" alt="CI workflow"></a>
   </p>
+  <p><a href="https://timexo.wuaze.com/coffee"><img src="https://img.shields.io/badge/%E2%98%95%20Buy%20me%20a%20coffee-timexo.wuaze.com%2Fcoffee-ffdd00?style=for-the-badge&labelColor=3b2a1a" alt="Buy me a coffee"></a></p>
   <p><a href="https://txl.wuaze.com/">Website</a> · <a href="Documentation/GRAMMAR.md">Language guide</a> · <a href="Documentation/BUILD-WINDOWS.md">Install and build</a> · <a href="CHANGELOG.md">Changelog</a> · <a href="CONTRIBUTING.md">Contribute</a></p>
 </div>
 
@@ -115,3 +116,7 @@ TXL is open source under the MIT license. Bug reports, documentation fixes, lang
 ## Uninstall
 
 `txl --uninstall` removes TXL from your user account: the global tool, its data folders and PATH entries. Add `--dry-run` to preview, `--yes` to skip the prompt, and `--remove-sdk` to also remove a .NET SDK that the TXL installer put there. Your own projects are never touched.
+
+## ☕ Support TXL
+
+TXL is free, MIT-licensed and built in spare time. If it saves you time, please **[buy me a coffee](https://timexo.wuaze.com/coffee)** — it directly pays for new features (image processing, cameras, ShiftTracker…). Starring the repo and telling a friend helps just as much.

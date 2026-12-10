@@ -4,6 +4,51 @@ Notable changes to TXL are recorded here. Versions follow semantic versioning wh
 
 ## [Unreleased]
 
+## [0.11.0]
+
+### Added in 0.11.0
+
+- **Image processing**: pixel access, HSV conversion and masks, automatic marker colour, flood fill, integral images, moments, blobs and contours (`cv*`).
+- **Cameras**: verified resolution and FPS, `camAuto` reconnect, frame buffer with timestamps, camera properties, status events, UI-friendly processing.
+- **Timing**: `clock`, `delayPrecise`, `workerThread`.
+- **ShiftTracker**: `shift*` actions (training, weighted classification, smoothing, V1/V2/Hold, keyboard and vJoy output) plus `Libraries/ShiftTracker` and `Examples/ShiftTracker`.
+- Donate link (https://timexo.wuaze.com/coffee) on the website, README, CLI and VS Code status bar.
+
+### Fixed in 0.11.0
+
+- Windows vision backend missing `using System.IO`.
+- Review fixes: full queues report an error, `finally` propagates break/continue, serialized `onerror`, process table reservation and cleanup, lock re-entry error, atomic destructuring, short-circuit `&&`/`||`, JSON path suffix check, function depth through interpolation, `change` events wired up, computed-cycle detection, quoted assignment text, literal file paths with braces, socket and camera capacity reservation, UDP loopback binding, TLS stream disposal, ordered state saves.
+- Known limit: `procRun` timeout kills the process tree but does not track grandchildren that already detached.
+
+
+### Added
+
+- **Simple assignments**: `count = 5`, `count += 1`, `log += item`, `name = hello {who}` in actions and `async` routines; `q, r = divide(17, 5)` receives several return values. Unknown names get a "Did you mean …?" error.
+- **`{name}` text holes** everywhere (`text = Hello {name}`); `${…}` still works. Text, buttons, `if` and `for` over runtime `state` are reactive. `computed = total: price * qty` keeps a state up to date.
+- **Functions** return several values (`return = a, b`) and share one expression engine at compile time and runtime.
+- **Standard library**: `json*`, `now`, `uuid`, `random`, `env`, `fileList/Copy/Move/Size`, `dir*`, `proc*` (run, start, read, write, wait, kill) and `shared*`/`queue*` plus `lock = name (` for shared-memory threading.
+- **TLS sockets**: `tlsConnect` and `tlsListen` (.pfx certificate); all `tcp*` actions work on them.
+- **Themes** (`theme = dark (`, `@accent`, `setTheme`, `toggleTheme`, `{theme}`), **gradients** (`linear(90, #f00, #00f)`, `radial(...)`), **modal forms** (`modal = name (`, `showModal`, `closeModal`) and **responsive layouts** (`layout = wrap`, `layout = responsive(600)`).
+- **Hot reload**: `txl --watch` restarts the preview when a file changes and keeps the running app if the change has errors.
+- **Modules**: `import = helpers` finds `helpers.txl`, `modules/helpers.txl` or `lib/helpers.txl`; modules can ship functions, components, styles, themes and modals.
+- Devices: webcam (`cam*`), OpenCV (`cv*`), native keyboard (`kb*`), vJoy (`vjoy*`) and a `frame` element.
+- Example `Examples/NewSyntax`.
+
+### Changed
+
+- The language is now called Terse eXtensible Language.
+
+### Fixed
+
+- The `start` file from `info.json` now always controls window title, size, mode and `main` styles; other `.txl` files in the project (for example `test.txl`) can no longer override them.
+- HTML/embed fragments that contain only an `<iframe>` now fill the whole view: no page margin, no scrollbar and no background around the frame.
+
+### Changed
+
+- Website footer now reads "TXL ● Timexo Studios".
+
+
+
 ### Added
 
 - **Simple assignments**: `count = 5`, `count += 1`, `log += item`, `name = hello {who}` in actions and `async` routines; `q, r = divide(17, 5)` receives several return values. Unknown names get a "Did you mean …?" error.

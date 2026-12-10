@@ -175,7 +175,12 @@ public sealed partial class TxlEngine
                 if (args.Count > 2) SetOut(args[2], result);
                 return true;
             }
-            case "queuepush": GetQueue(R(0)).Add(R(1), ct); return true;
+            case "queuepush":
+            {
+                var queueName = R(0); var queue = GetQueue(queueName);
+                if (!queue.TryAdd(R(1), 0, ct)) throw new InvalidOperationException($"Queue '{queueName}' is full.");
+                return true;
+            }
             case "queuepop":
             {
                 var q = GetQueue(R(0));

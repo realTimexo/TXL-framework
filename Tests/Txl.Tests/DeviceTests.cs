@@ -29,15 +29,20 @@ sealed class FakeCamera : ITxlCameraBackend
 {
     public readonly List<string> Log = new();
     public Action<string>? OnFrame;
+    public int FailOpens;
+    public string Forced = "";
     public readonly HashSet<string> Open_ = new(StringComparer.OrdinalIgnoreCase);
     public readonly HashSet<string> Streaming = new(StringComparer.OrdinalIgnoreCase);
     public IReadOnlyList<int> ListCameras() => new[] { 0, 2 };
-    public void Open(string id, int index, int width, int height, int fps) { Log.Add($"open {id} {index} {width}x{height}@{fps}"); Open_.Add(id); }
+    public void Open(string id, int index, int width, int height, int fps) { Log.Add($"open {id} {index} {width}x{height}@{fps}"); if (FailOpens > 0) { FailOpens--; throw new InvalidOperationException("fake open failure"); } Open_.Add(id); }
     public void Start(string id, int fps, Action<string>? onFrame) { Log.Add($"start {id} {fps}"); OnFrame = onFrame; Streaming.Add(id); }
     public void Stop(string id) { Log.Add("stop " + id); Streaming.Remove(id); }
     public Task ReadAsync(string id, string frame, CancellationToken ct) { Log.Add($"read {id} {frame}"); return Task.CompletedTask; }
     public void SetProperty(string id, string property, double value) => Log.Add($"set {id} {property} {value.ToString(CultureInfo.InvariantCulture)}");
-    public string Status(string id) => Streaming.Contains(id) ? "streaming" : Open_.Contains(id) ? "open" : "closed";
+    public double GetProperty(string id, string property) => property == "width" ? (ModeWidth == 0 ? 640 : ModeWidth) : property == "height" ? (ModeHeight == 0 ? 480 : ModeHeight) : 30;
+    public int ModeWidth, ModeHeight;
+    public bool SetMode(string id, int width, int height, int fps) { ModeWidth = width; ModeHeight = height; return true; }
+    public string Status(string id) => Forced.Length > 0 ? Forced : Streaming.Contains(id) ? "streaming" : Open_.Contains(id) ? "open" : "closed";
     public void Close(string id) { Log.Add("close " + id); Open_.Remove(id); Streaming.Remove(id); }
     public void CloseAll() { Log.Add("closeall"); Open_.Clear(); Streaming.Clear(); }
 }
@@ -45,9 +50,13 @@ sealed class FakeCamera : ITxlCameraBackend
 sealed class FakeVision : ITxlVisionBackend
 {
     public readonly List<string> Log = new();
+    public readonly Dictionary<string, TxlImage> Frames = new(StringComparer.OrdinalIgnoreCase);
+    public TxlImage GetImage(string frame) => Frames.TryGetValue(frame, out var image) ? image.Clone() : throw new InvalidOperationException("Frame '" + frame + "' is empty. Capture it or load it first.");
+    public void PutImage(string frame, TxlImage image) => Frames[frame] = image.Clone();
     public IReadOnlyList<string> Execute(string op, IReadOnlyList<string> args)
     {
         Log.Add(op + ":" + string.Join("|", args));
+        if (op.Equals("cvCopy", StringComparison.OrdinalIgnoreCase) && args.Count >= 2 && Frames.TryGetValue(args[0], out var frame)) Frames[args[1]] = frame.Clone();
         return op.ToLowerInvariant() switch
         {
             "cvinfo" => new[] { "640", "480", "3" },

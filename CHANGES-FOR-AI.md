@@ -1,6 +1,6 @@
 # TXL — change notes for AI assistants
 
-Read this first when you continue work on this repo. Current version: **0.10.1** (2026-11-29). Keep the base system unchanged; make small, tested changes.
+Read this first when you continue work on this repo. Current version: **0.11.0** (2026-12-10). Keep the base system unchanged; make small, tested changes.
 
 ## Architecture in 10 lines
 - `.txl` (line-oriented DSL) -> `Compiler/Txl.Cli/Language.cs` parser -> AST -> `WpfEmitter.cs` emits one C# WPF app from a raw-string template + `Runtime/*.cs`.
@@ -27,3 +27,10 @@ Read this first when you continue work on this repo. Current version: **0.10.1**
 - ~15 more SEO blog posts and a much larger docs section (`website/docs/`: actions, cli, controls, styles reference pages).
 - Bigger VS Code extension upgrade: context-aware IntelliSense, diagnostics, go-to-definition, color decorators.
 - `--framework-dependent` build option to shrink the ~62 MB self-contained apps.
+
+
+## 0.11.0 (image, camera, ShiftTracker)
+- New runtime partials `TxlRuntime.Image.cs` (portable image maths on `GetImage`/`PutImage`), `TxlRuntime.Vision.cs` (camera supervisor, timing), `TxlRuntime.Shift.cs` (tracker). Specs in `TxlDeviceOps` (Image, Timing, Shift).
+- Windows OpenCV backend changes are not compiled on Linux; verify with `txl --preview Examples/ShiftTracker` on Windows.
+- V1/V2/Hold semantics are an interpretation (tap / hold while in gear / keep last gear): confirm with the owner.
+- Open: descendant tracking for `procRun` timeouts (job object / process group).

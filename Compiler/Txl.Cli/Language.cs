@@ -35,6 +35,7 @@ public static class Lexer
     private static readonly Regex InterpolationPattern = new(@"\\\{|(?<![\\$])\{([A-Za-z_][\w.]*)\}", RegexOptions.CultureInvariant);
 
     /// <summary>`{name}` is the friendly form of `${name}`; `\{` writes a literal brace.</summary>
+    private static readonly HashSet<string> LiteralFields = new(StringComparer.OrdinalIgnoreCase) { "image", "video", "audio", "src", "source", "path", "file", "page", "import", "icon", "font", "url", "embed" };
     public static string NormalizeInterpolation(string text)
         => text.IndexOf('{') < 0 ? text : InterpolationPattern.Replace(text, m => m.Value == "\\{" ? "{" : "${" + m.Groups[1].Value + "}");
 
@@ -74,7 +75,9 @@ public static class Lexer
                 diagnostics.Add(new(file, n + 1, start + 1, Severity.Error, "Unterminated quoted string."));
                 continue;
             }
-            var value = NormalizeInterpolation(line[start..end].TrimEnd());
+            var rawLine = line[start..end].TrimEnd();
+            var field = Regex.Match(rawLine, @"^([A-Za-z][\w-]*)\s*[=:]");
+            var value = field.Success && LiteralFields.Contains(field.Groups[1].Value) ? rawLine : NormalizeInterpolation(rawLine);
             if (value.Length > 0) output.Add((new Token(value, n + 1, start + 1), file));
         }
         return output;
@@ -282,7 +285,11 @@ public sealed class Parser
             {
                 var computedName = computedState.Groups[1].Value;
                 if (RuntimeStateCatalog.Initial.ContainsKey(computedName)) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"'{computedName}' is already declared as a state."));
-                else { RuntimeStateCatalog.Computed[computedName] = computedState.Groups[2].Value.Trim(); RuntimeStateCatalog.Initial[computedName] = ""; nodes.Add(new StateVariable(computedName, "", token.Line)); }
+                else
+                {
+                    RuntimeStateCatalog.Computed[computedName] = computedState.Groups[2].Value.Trim(); RuntimeStateCatalog.Initial[computedName] = ""; nodes.Add(new StateVariable(computedName, "", token.Line));
+                    if (ActionValidator.ComputedCycle(computedName) is { } cycle) diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Computed values depend on each other in a circle ({cycle}). Break the cycle so every computed value can be worked out."));
+                }
                 continue;
             }
 
@@ -1107,6 +1114,23 @@ public static class ActionValidator
         }
     }
 
+    /// <summary>Returns "a -> b -> a" when computed state `start` is part of a dependency cycle, otherwise null.</summary>
+    internal static string? ComputedCycle(string start)
+    {
+        var path = new List<string>();
+        bool Visit(string name)
+        {
+            if (path.Contains(name, StringComparer.OrdinalIgnoreCase)) { path.Add(name); return name.Equals(start, StringComparison.OrdinalIgnoreCase); }
+            if (!RuntimeStateCatalog.Computed.TryGetValue(name, out var expression)) return false;
+            path.Add(name);
+            foreach (Match id in Regex.Matches(expression, @"[A-Za-z_]\w*"))
+                if (RuntimeStateCatalog.Computed.ContainsKey(id.Value) && Visit(id.Value)) return true;
+            path.RemoveAt(path.Count - 1);
+            return false;
+        }
+        return Visit(start) ? string.Join(" -> ", path) : null;
+    }
+
     private static void CheckCall(string name, List<string> args, string file, int line, string where, List<Diagnostic> diagnostics, Severity severity, bool mustBeRoutine = false)
     {
         if (name.StartsWith("assign", StringComparison.OrdinalIgnoreCase) && TxlStdlib.AllNames.Contains(name, StringComparer.OrdinalIgnoreCase))
@@ -1156,6 +1180,7 @@ public static class ActionValidator
             var reference = args[handlerIndex];
             if (name.Equals("tcpListen", StringComparison.OrdinalIgnoreCase) || name.Equals("udpBind", StringComparison.OrdinalIgnoreCase))
             {
+                if (string.IsNullOrWhiteSpace(reference)) return;
                 if (reference.Equals("local", StringComparison.OrdinalIgnoreCase) || reference.Equals("lan", StringComparison.OrdinalIgnoreCase)) return;
                 if (!TxlArgs.TryParseCall(reference, out var handlerName, out _) || !RoutineCatalog.Definitions.TryGetValue(handlerName, out var handler))
                     diagnostics.Add(new(file, line, 1, Severity.Error, $"{name} handler '{reference}' is not an async routine (in {where})."));

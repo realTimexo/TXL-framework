@@ -16,6 +16,10 @@ public sealed class TxlVision : ITxlCameraBackend, ITxlVisionBackend
     public void Stop(string id) => throw Off();
     public Task ReadAsync(string id, string frame, CancellationToken ct) => throw Off();
     public void SetProperty(string id, string property, double value) => throw Off();
+    public double GetProperty(string id, string property) => throw Off();
+    public bool SetMode(string id, int width, int height, int fps) => throw Off();
+    public TxlImage GetImage(string frame) => throw Off();
+    public void PutImage(string frame, TxlImage image) => throw Off();
     public string Status(string id) => "closed";
     public void Close(string id) { }
     public void CloseAll() { }
