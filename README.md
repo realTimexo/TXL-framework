@@ -112,6 +112,12 @@ The [GitHub Releases page](https://github.com/realTimexo/TXL-framework/releases)
 
 TXL is open source under the MIT license. Bug reports, documentation fixes, language proposals, examples, and code contributions are welcome. Start with [`CONTRIBUTING.md`](CONTRIBUTING.md) for the small-project workflow, expectations for syntax changes, and test commands. If you find a problem, open a GitHub issue with a minimal `.txl` example and the exact diagnostic or behavior you saw.
 
+## Privacy and code signing
+
+TXL has no telemetry and does not transfer any information to other networked systems unless you request it. Read the full [privacy policy](PRIVACY.md) ([web version](https://txl.wuaze.com/privacy.html)).
+
+Free code signing for Windows release binaries is provided by [SignPath.io](https://signpath.io/), with a certificate by the [SignPath Foundation](https://signpath.org/). Code signing policy: only artifacts built from this repository by its GitHub Actions workflow are signed; releases are approved by the maintainer, Timexo Neumann.
+
 ## Uninstall
 
 `txl --uninstall` removes TXL from your user account: the global tool, its data folders and PATH entries. Add `--dry-run` to preview, `--yes` to skip the prompt, and `--remove-sdk` to also remove a .NET SDK that the TXL installer put there. Your own projects are never touched.
