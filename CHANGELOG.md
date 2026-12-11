@@ -2,8 +2,6 @@
 
 Notable changes to TXL are recorded here. Versions follow semantic versioning where practical. The release page contains distributable packages and release-specific installation links.
 
-## [Unreleased]
-
 ## [0.12.0]
 
 ### Added in 0.12.0
