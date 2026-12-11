@@ -1,6 +1,6 @@
 @echo off
 setlocal EnableExtensions EnableDelayedExpansion
-title TXL Setup - Timexo Language Installer
+title TXL Setup - Terse eXtensible Language Installer
 
 :: Switch to UTF-8 for crisp box-drawing & block ASCII art
 for /f "tokens=2 delims=:." %%A in ('chcp') do set "ORIG_CP=%%A"
@@ -37,7 +37,7 @@ set "TOOLS_DIR=%USERPROFILE%\.dotnet\tools"
 
 :: Header Banner (TXL Brand Identity)
 echo.
-echo   %BLUE%%BOLD%████████╗██╗  ██╗██╗     %RESET%%BG_INK%   %PAPER%%BOLD%TXL · Timexo Language%RESET%%BG_INK%
+echo   %BLUE%%BOLD%████████╗██╗  ██╗██╗     %RESET%%BG_INK%   %PAPER%%BOLD%TXL · Terse eXtensible Language%RESET%%BG_INK%
 echo   %BLUE%%BOLD%╚══██╔══╝╚██╗██╔╝██║     %RESET%%BG_INK%   %MUTED%Native Windows Desktop Compiler ^& CLI%RESET%%BG_INK%
 echo   %BLUE_DARK%%BOLD%   ██║    ╚███╔╝ ██║     %RESET%%BG_INK%   %LINE%──────────────────────────────────────────────%RESET%%BG_INK%
 echo   %BLUE_DARK%%BOLD%   ██║    ██╔██╗ ██║     %RESET%%BG_INK%   %BLUE%Website :%RESET%%BG_INK% %PAPER%https://txl.wuaze.com%RESET%%BG_INK%

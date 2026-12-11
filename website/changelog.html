@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>TXL Changelog | Release Notes for 0.10 and Earlier</title>
   <meta name="description" content="Follow TXL language and compiler releases, including TXL 0.10 async routines, workers, TCP/UDP sockets and txl --uninstall, plus earlier runtime APIs and Windows validation status.">
-  <meta name="keywords" content="TXL changelog, TXL prerelease, SQLite TXL, TXL compiler release notes, Timexo Language">
+  <meta name="keywords" content="TXL changelog, TXL prerelease, SQLite TXL, TXL compiler release notes, Terse eXtensible Language">
   <meta name="robots" content="index,follow">
   <link rel="canonical" href="https://txl.wuaze.com/changelog.html">
   <link rel="icon" type="image/png" href="/assets/txl-logo.png">
@@ -13,7 +13,7 @@
   <script defer src="/assets/site.js"></script>
   <meta property="og:type" content="website">
   <meta property="og:title" content="TXL Changelog and Version History">
-  <meta property="og:description" content="TXL 0.10.1 improves async routines, embedded HTML, project startup isolation, and the Windows CLI/runtime, with the full history of earlier releases and Windows validation notes.">
+  <meta property="og:description" content="TXL 0.10.0 adds async/await routines, background workers, TCP/UDP sockets and txl --uninstall, with the full history of earlier releases and Windows validation notes.">
   <meta property="og:url" content="https://txl.wuaze.com/changelog.html">
   <meta property="og:site_name" content="TXL">
   <meta property="og:image" content="https://txl.wuaze.com/assets/txl-social-card.png">
@@ -30,25 +30,14 @@
   </script>
 </head>
 <body>
-  <header class="site-header"><div class="wrap nav-row"><a class="brand" href="/" aria-label="TXL home"><img src="/assets/txl-logo.png" alt="" width="37" height="37"><span>TXL<small>Timexo Language</small></span></a><button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button><nav class="nav-links" id="primary-nav" data-nav aria-label="Primary navigation"><a href="/docs/">Language</a><a href="/features.html">What it does</a><a href="/getting-started.html">Get started</a><a href="/blogs/">Journal</a><a class="nav-cta" href="https://github.com/realTimexo/TXL-framework">View source</a></nav></div></header>
+  <header class="site-header"><div class="wrap nav-row"><a class="brand" href="/" aria-label="TXL home"><img src="/assets/txl-logo.png" alt="" width="37" height="37"><span>TXL<small>Terse eXtensible Language</small></span></a><button class="menu-toggle" type="button" data-menu-toggle aria-expanded="false" aria-controls="primary-nav">Menu</button><nav class="nav-links" id="primary-nav" data-nav aria-label="Primary navigation"><a href="/docs/">Language</a><a href="/features.html">What it does</a><a href="/getting-started.html">Get started</a><a href="/blogs/">Journal</a><a class="nav-cta" href="https://github.com/realTimexo/TXL-framework">View source</a></nav></div></header>
   <main class="wrap">
     <section class="page-hero"><div class="eyebrow">Version history / Changelog</div><h1>What changed, and what was tested.</h1><p>A practical record of TXL behavior and release validation. Stable packages and preview builds are listed separately so installation instructions remain clear.</p></section>
     <section class="section" style="border-top:0;padding-top:8px">
       <article class="release-card">
-        <header><time datetime="2026-12-02">2 December 2026</time><span class="release-badge">v0.10.1 · stable</span></header>
-        <h2>More reliable async routines, embeds and project builds.</h2>
-        <p>TXL 0.10.1 keeps the async, worker and socket foundation from 0.10 while making project startup state, embedded iframe layout, CLI aliases, and runtime behavior more predictable. See the <a href="/docs/async-and-networking.html">async and networking reference</a> for syntax and limits, or <a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.10.1">download TXL 0.10.1</a>.</p>
-        <h3>Changed</h3>
-        <ul>
-          <li>The <code>info.json</code> start page now owns global window settings and styles; secondary <code>.txl</code> pages cannot override them.</li>
-          <li>Iframe-only HTML embeds fill the view without default margins, scrollbars, or a white background.</li>
-          <li>Website documentation now reflects routine-local socket usage and the TXL Studios footer.</li>
-        </ul>
-        <h3>Fixed</h3>
-        <ul>
-          <li>Improved async parsing/task handling, state updates, error reporting, and network connection cleanup.</li>
-          <li>CLI help now documents the <code>run</code>, <code>update</code>, and <code>uninstall</code> aliases.</li>
-        </ul>
+        <header><time datetime="2026-11-28">28 November 2026</time><span class="release-badge">v0.10.0 · stable</span></header>
+        <h2>Async routines, background workers and sockets.</h2>
+        <p>TXL 0.10.0 turns TXL from a purely event-driven language into one that can wait, run work in parallel and talk over the network, without freezing the window. See the <a href="/docs/async-and-networking.html">async and networking reference</a> for syntax and limits, or <a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.10.0">download TXL 0.10.0</a>.</p>
         <h3>Added</h3>
         <ul>
           <li><strong>Async/await routines:</strong> <code>async = name(params) (</code>, <code>await</code>, <code>start ... as handle</code>, <code>awaitAll</code>, <code>awaitAny</code>, <code>cancel</code>, <code>timeout</code>, <code>parallel</code>, <code>try</code>/<code>catch</code>/<code>finally</code>, <code>throw</code>, a global <code>onerror</code> routine, and <code>if</code>/<code>else</code>, <code>while</code>, <code>for</code>, <code>break</code>, <code>continue</code>, <code>return</code> and <code>let</code> inside routines. Call depth is limited to 200.</li>
@@ -82,6 +71,6 @@
     <div class="cta-band"><div><h2>Need packages or installation instructions?</h2><p>Stable installs and preview side-by-side installs use separate commands.</p></div><a class="button" href="/downloads.html">Browse releases <span aria-hidden="true">→</span></a></div>
     <div class="page-end">Read the detailed <a href="https://github.com/realTimexo/TXL-framework/blob/main/CHANGELOG.md">repository changelog</a>, the <a href="/docs/">language reference</a>, or <a href="/contributing.html">contribute to TXL</a>.</div>
   </main>
-  <footer class="site-footer"><div class="wrap footer-row"><div>TXL ● Timexo Studios · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html" aria-current="page">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a></nav></div></footer>
+  <footer class="site-footer"><div class="wrap footer-row"><div>TXL ● Timexo Studios · © <span data-current-year>2026</span></div><nav class="footer-links" aria-label="Footer"><a href="/docs/">Docs</a><a href="/downloads.html">Releases</a><a href="/changelog.html" aria-current="page">Changelog</a><a href="/contributing.html">Contribute</a><a href="/blogs/">Journal</a><a href="https://github.com/realTimexo/TXL-framework">GitHub</a><a href="https://timexo.wuaze.com/coffee" style="font-weight:700">☕ Donate</a></nav></div></footer>
 </body>
 </html>

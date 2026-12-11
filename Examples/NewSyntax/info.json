@@ -1,0 +1,8 @@
+{
+  "name": "TXL New Syntax",
+  "version": "1.0.0",
+  "developer": "TXL",
+  "description": "Assignments, reactive UI, themes, gradients, modals, responsive layout, shared memory and TLS in one small app.",
+  "start": "main.txl",
+  "window": { "width": 900, "height": 760, "resizable": true, "background": "@background" }
+}

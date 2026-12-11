@@ -177,6 +177,15 @@ async function mediaItems(document, position, beforeCursor, type) {
 }
 
 function activate(context) {
+  const coffee = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 0);
+  coffee.text = '$(coffee) Donate'; coffee.tooltip = 'Support TXL — buy me a coffee'; coffee.command = 'txl.donate'; coffee.show();
+  context.subscriptions.push(coffee, vscode.commands.registerCommand('txl.donate', () => vscode.env.openExternal(vscode.Uri.parse('https://timexo.wuaze.com/coffee'))));
+  try {
+    if (!context.globalState.get('txl.donateShown.0110')) {
+      context.globalState.update('txl.donateShown.0110', true);
+      vscode.window.showInformationMessage('TXL is free & open source. If it helps you, a coffee keeps it going ☕', 'Buy me a coffee').then(c => { if (c) vscode.commands.executeCommand('txl.donate'); });
+    }
+  } catch {}
   const selector = { language: 'txl', scheme: 'file' };
   context.subscriptions.push(vscode.commands.registerCommand('txl.preview', () => {
     const editor = vscode.window.activeTextEditor;
@@ -250,14 +259,14 @@ function activate(context) {
           ['dbRollback', 'dbRollback = ${1:app.db}', 'Roll back and close the active SQLite transaction'],
           ['try', 'try(${1:httpGet(https://api.example.com/data,response)},${2:errorState})', 'Await one action and store any caught error message in state'],
           ['throw', 'throw(${1:Something went wrong})', 'Raise an error for a surrounding try action or page catch'],
-          ['async', 'async = ${1:name}(${2:params}) (\n  ${3:# steps}\n)', 'Declare an async routine (inside an async routine only)'],
-          ['await', 'await = ${1:routine}(${2:args}) into ${3:result}', 'Run a routine or task and wait for its result (inside an async routine only)'],
-          ['start', 'start = ${1:routine}(${2:args}) as ${3:handle}', 'Start a routine in the background as a task (inside an async routine only)'],
-          ['awaitAll', 'awaitAll = ${1:a},${2:b}', 'Wait for all tasks (inside an async routine only)'],
-          ['awaitAny', 'awaitAny = ${1:a},${2:b},${3:winner}', 'Wait for the first finished task (inside an async routine only)'],
-          ['cancel', 'cancel = ${1:handle}', 'Cancel a running task (inside an async routine only)'],
+          ['async', 'async = ${1:name}(${2:params}) (\n  ${3:# steps}\n)', 'Declare an async routine'],
+          ['await', 'await = ${1:routine}(${2:args}) into ${3:result}', 'Run a routine or task and wait for its result'],
+          ['start', 'start = ${1:routine}(${2:args}) as ${3:handle}', 'Start a routine in the background as a task'],
+          ['awaitAll', 'awaitAll = ${1:a},${2:b}', 'Wait for all tasks'],
+          ['awaitAny', 'awaitAny = ${1:a},${2:b} into ${3:winner}', 'Wait for the first finished task'],
+          ['cancel', 'cancel = ${1:handle}', 'Cancel a running task'],
           ['onerror', 'onerror = ${1:report}', 'Global handler routine for unhandled background errors'],
-          ['workerStart', 'workerStart = ${1:name},${2:routine()}', 'Start a background worker'],
+          ['worker', 'worker = ${1:name},${2:routine()}', 'Start a background worker'],
           ['workerEvery', 'workerEvery = ${1:name},${2:1000},${3:routine()}', 'Run a routine repeatedly on a background thread'],
           ['workerPost', 'workerPost = ${1:name},${2:message}', 'Send a message to a worker'],
           ['workerStop', 'workerStop = ${1:name}', 'Stop a worker'],
@@ -265,6 +274,20 @@ function activate(context) {
           ['tcpSendLine', 'tcpSendLine = ${1:c},${2:text}', 'Send a line over TCP'],
           ['tcpReadLine', 'tcpReadLine = ${1:c},${2:var},${3:3000}', 'Read a line from TCP'],
           ['tcpListen', 'tcpListen = ${1:server},${2:0},${3:handler}', 'Listen for TCP connections (loopback by default)'],
+          ['tlsConnect', 'tlsConnect = ${1:c},${2:host},${3:443},${4:5000}', 'Open an encrypted (TLS) connection; add `insecure` only for self-signed test servers'],
+          ['tlsListen', 'tlsListen = ${1:server},${2:8443},${3:server.pfx},${4:password},${5:handler}', 'Listen for TLS connections with a .pfx certificate'],
+          ['jsonGet', 'jsonGet = ${1:doc},${2:user.name},${3:result}', 'Read a value from JSON'],
+          ['jsonSet', 'jsonSet = ${1:doc},${2:user.age},${3:value}', 'Write a value into JSON'],
+          ['procRun', 'procRun = ${1:program},${2:arguments},${3:output},${4:exitCode}', 'Run a program and capture its output'],
+          ['sharedAdd', 'sharedAdd = ${1:counter},${2:1},${3:result}', 'Atomic shared counter'],
+          ['sharedSet', 'sharedSet = ${1:name},${2:value}', 'Set a shared value (all threads)'],
+          ['sharedGet', 'sharedGet = ${1:name},${2:result}', 'Read a shared value'],
+          ['queuePush', 'queuePush = ${1:queue},${2:item}', 'Add to a thread-safe queue'],
+          ['queuePop', 'queuePop = ${1:queue},${2:result},${3:5000}', 'Take from a queue (waits)'],
+          ['setTheme', 'setTheme = ${1:dark}', 'Switch the colour theme'],
+          ['toggleTheme', 'toggleTheme()', 'Cycle through the defined themes'],
+          ['showModal', 'showModal = ${1:name}', 'Open a modal form'],
+          ['closeModal', 'closeModal()', 'Close the top modal'],
           ['tcpClose', 'tcpClose = ${1:c}', 'Close a TCP connection'],
           ['udpBind', 'udpBind = ${1:u},${2:0}', 'Bind a UDP socket'],
           ['udpSend', 'udpSend = ${1:u},${2:127.0.0.1},${3:port},${4:text}', 'Send a UDP datagram'],

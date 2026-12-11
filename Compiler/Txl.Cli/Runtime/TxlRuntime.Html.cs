@@ -36,9 +36,9 @@ public static class TxlHtml
         {
             var tag = match.Value;
             var extra = "";
-            if (!Regex.IsMatch(tag, @"(?<![\w-])referrerpolicy\s*=", RegexOptions.IgnoreCase)) extra += $" referrerpolicy=\"{ReferrerPolicy}\"";
-            if (!Regex.IsMatch(tag, @"(?<![\w-])allow\s*=", RegexOptions.IgnoreCase)) extra += $" allow=\"{DefaultAllow}\"";
-            if (!Regex.IsMatch(tag, @"(?<![\w-])allowfullscreen\b", RegexOptions.IgnoreCase)) extra += " allowfullscreen";
+            if (!Regex.IsMatch(tag, @"\breferrerpolicy\s*=", RegexOptions.IgnoreCase)) extra += $" referrerpolicy=\"{ReferrerPolicy}\"";
+            if (!Regex.IsMatch(tag, @"\ballow\s*=", RegexOptions.IgnoreCase)) extra += $" allow=\"{DefaultAllow}\"";
+            if (!Regex.IsMatch(tag, @"\ballowfullscreen\b", RegexOptions.IgnoreCase)) extra += " allowfullscreen";
             return extra.Length == 0 ? tag : tag.Insert("<iframe".Length, extra);
         });
         var meta = $"<meta name=\"referrer\" content=\"{ReferrerPolicy}\">" + (IsIframeOnly(withIframes) ? FillStyle : "");

@@ -1,0 +1,8 @@
+{
+  "name": "ShiftTracker",
+  "version": "1.0.0",
+  "developer": "TXL",
+  "description": "Camera based gear detection with training, smoothing, V1/V2/Hold modes and keyboard or vJoy output.",
+  "start": "main.txl",
+  "window": { "width": 760, "height": 700, "resizable": true }
+}

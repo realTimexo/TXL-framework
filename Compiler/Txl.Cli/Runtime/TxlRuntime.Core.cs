@@ -2,12 +2,7 @@
 // TXL runtime engine: async routines, tasks, workers and sockets.
 // This single source of truth is compiled into the `txl` CLI (so it can be unit-tested on any OS)
 // and embedded into every generated application. It has no WPF dependency.
-using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Linq;
-using System.Threading;
-using System.Threading.Tasks;
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
@@ -42,7 +37,7 @@ public sealed class TxlRoutine
 
 public static class TxlRoutineJson
 {
-    private static readonly JsonSerializerOptions Options = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, MaxDepth = 512 };
+    private static readonly JsonSerializerOptions Options = new() { DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull, MaxDepth = 128 };
     public static string Serialize(IEnumerable<TxlRoutine> routines) => JsonSerializer.Serialize(routines.ToList(), Options);
     public static List<TxlRoutine> Deserialize(string json) => JsonSerializer.Deserialize<List<TxlRoutine>>(json, Options) ?? new List<TxlRoutine>();
 }
@@ -67,9 +62,13 @@ public interface ITxlHost
 
 public static class TxlArgs
 {
+    /// <summary>Separates the target from the value in assignment operations (`count = 5` is stored as `count\u001f5`), so commas in the value survive.</summary>
+    public const char AssignSeparator = '\u001f';
+
     /// <summary>Splits action arguments at top-level commas, respecting quotes and (), [], {} nesting, and trims surrounding quotes.</summary>
     public static List<string> Split(string body)
     {
+        if (body.IndexOf(AssignSeparator) >= 0) return new List<string> { body };
         var result = new List<string>();
         var start = 0; var depth = 0; var quote = '\0';
         for (var i = 0; i < body.Length; i++)
@@ -161,11 +160,12 @@ public static class TxlCondition
                 _ => left.EndsWith(right, StringComparison.OrdinalIgnoreCase)
             };
         }
-        foreach (var op in new[] { "==", "!=", "<=", ">=", "<", ">" })
+        foreach (var written in new[] { "==", "!=", "<=", ">=", "<", ">", "=" })
         {
-            var at = IndexOutsideQuotes(atom, op, StringComparison.Ordinal);
+            var at = IndexOutsideQuotes(atom, written, StringComparison.Ordinal);
+            var op = written == "=" ? "==" : written;
             if (at < 0) continue;
-            var left = Value(atom[..at], resolve); var right = Value(atom[(at + op.Length)..], resolve);
+            var left = Value(atom[..at], resolve); var right = Value(atom[(at + written.Length)..], resolve);
             if (double.TryParse(left, NumberStyles.Float, CultureInfo.InvariantCulture, out var a) && double.TryParse(right, NumberStyles.Float, CultureInfo.InvariantCulture, out var b))
                 return op switch { "==" => a == b, "!=" => a != b, "<=" => a <= b, ">=" => a >= b, "<" => a < b, _ => a > b };
             var cmp = string.Compare(left, right, StringComparison.OrdinalIgnoreCase);
@@ -253,9 +253,9 @@ public sealed partial class TxlEngine : IDisposable
     {
         "run", "let", "delay", "cancel", "taskStatus", "awaitAll", "awaitAny",
         "workerStart", "workerEvery", "workerPost", "workerReceive", "workerStop", "workerStatus", "workerJoin",
-        "tcpConnect", "tcpSend", "tcpSendLine", "tcpReceive", "tcpReadLine", "tcpClose", "tcpListen", "tcpAccept", "tcpStop", "tcpPort", "tcpStatus",
+        "tcpConnect", "tcpSend", "tcpSendLine", "tcpReceive", "tcpReadLine", "tcpClose", "tcpListen", "tlsListen", "tlsConnect", "tcpAccept", "tcpStop", "tcpPort", "tcpStatus",
         "udpBind", "udpSend", "udpReceive", "udpClose"
-    };
+    }.Concat(TxlDeviceOps.AllNames).Concat(TxlStdlib.AllNames).ToHashSet(StringComparer.OrdinalIgnoreCase);
 
     // ----- execution entry points -------------------------------------------------------------------------------
 
@@ -294,6 +294,8 @@ public sealed partial class TxlEngine : IDisposable
             case "tcpreadline": await TcpReceiveAsync(args, true, ct).ConfigureAwait(true); return null;
             case "tcpclose": TcpClose(args); return null;
             case "tcplisten": TcpListen(args); return null;
+            case "tlslisten": TlsListen(args); return null;
+            case "tlsconnect": await TlsConnectAsync(args, ct).ConfigureAwait(true); return null;
             case "tcpaccept": await TcpAcceptAsync(args, ct).ConfigureAwait(true); return null;
             case "tcpstop": TcpStop(args); return null;
             case "tcpport": SetOut(Arg(args, 1), TcpPort(args).ToString(CultureInfo.InvariantCulture)); return null;
@@ -303,6 +305,8 @@ public sealed partial class TxlEngine : IDisposable
             case "udpreceive": await UdpReceiveAsync(args, ct).ConfigureAwait(true); return null;
             case "udpclose": UdpClose(args); return null;
         }
+        if (await TryExecuteDeviceAsync(op, args, ct).ConfigureAwait(true)) return null;
+        if (await TryExecuteStdlibAsync(op, args, ct).ConfigureAwait(true)) return null;
         if (await host.TryExecuteBuiltinAsync(op, args, ct).ConfigureAwait(true)) return null;
         throw new InvalidOperationException($"Unknown TXL action '{op}'.");
     }
@@ -331,43 +335,18 @@ public sealed partial class TxlEngine : IDisposable
     {
         error = Unwrap(error);
         if (error is OperationCanceledException or TxlConnectionClosedException && source.StartsWith("handler", StringComparison.Ordinal)) return;
-        if (errorHandler is not null && routines.ContainsKey(errorHandler))
+        if (errorHandler is not null && routines.TryGetValue(errorHandler, out var handler) && Interlocked.CompareExchange(ref reportingError, 1, 0) == 0)
         {
-            // A failure raised while the handler itself runs goes straight to the host, so a broken handler cannot loop.
-            if (InErrorHandler.Value) { host.ShowError(source, error); return; }
-            pendingErrors.Enqueue((error.Message, source));
-            DrainErrors();
+            var args = new List<string> { error.Message, source }.Take(handler.Parameters.Count).ToList();
+            _ = Task.Run(async () =>
+            {
+                try { await CallRoutineAsync(errorHandler, args, appCts.Token).ConfigureAwait(false); }
+                catch (Exception inner) when (inner is not OperationCanceledException) { host.ShowError("onerror", inner); }
+                finally { Interlocked.Exchange(ref reportingError, 0); }
+            });
             return;
         }
         host.ShowError(source, error);
-    }
-
-    private readonly System.Collections.Concurrent.ConcurrentQueue<(string Message, string Source)> pendingErrors = new();
-    private static readonly AsyncLocal<bool> InErrorHandler = new();
-
-    /// <summary>Runs the `onerror` routine for every queued error, one at a time, so independent failures are never dropped.</summary>
-    private void DrainErrors()
-    {
-        if (Interlocked.CompareExchange(ref reportingError, 1, 0) != 0) return;
-        _ = Task.Run(async () =>
-        {
-            try
-            {
-                InErrorHandler.Value = true;
-                while (pendingErrors.TryDequeue(out var item))
-                {
-                    var handler = routines[errorHandler!];
-                    var args = new List<string> { item.Message, item.Source }.Take(handler.Parameters.Count).ToList();
-                    try { await CallRoutineAsync(errorHandler!, args, appCts.Token).ConfigureAwait(false); }
-                    catch (Exception inner) when (inner is not OperationCanceledException) { host.ShowError("onerror", inner); }
-                }
-            }
-            finally
-            {
-                Interlocked.Exchange(ref reportingError, 0);
-                if (!pendingErrors.IsEmpty && !appCts.IsCancellationRequested) DrainErrors();
-            }
-        });
     }
 
     public static Exception Unwrap(Exception e) => e is AggregateException { InnerExceptions.Count: > 0 } a ? Unwrap(a.InnerExceptions[0]) : e;
@@ -438,6 +417,7 @@ public sealed partial class TxlEngine : IDisposable
             case "try": await ExecTry(step, flow, ct).ConfigureAwait(true); break;
             case "parallel": await ExecParallel(step, ct).ConfigureAwait(true); break;
             case "timeout": await ExecTimeout(step, flow, ct).ConfigureAwait(true); break;
+            case "lock": await ExecLock(step, flow, ct).ConfigureAwait(true); break;
             case "await": await ExecAwait(step, ct).ConfigureAwait(true); break;
             case "start":
             {
@@ -476,7 +456,7 @@ public sealed partial class TxlEngine : IDisposable
             {
                 var cleanup = new Flow();
                 await ExecBlock(step.Finally, cleanup, CancellationToken.None).ConfigureAwait(true);
-                if (cleanup.Signal != Signal.None) { flow.Signal = cleanup.Signal; flow.Value = cleanup.Value; }
+                if (cleanup.Signal == Signal.Return) { flow.Signal = Signal.Return; flow.Value = cleanup.Value; }
             }
         }
     }
@@ -513,19 +493,16 @@ public sealed partial class TxlEngine : IDisposable
         {
             throw new TimeoutException($"Operation timed out after {ms} ms.");
         }
-        // A body that was already past its last cancellation check when the deadline hit still counts as a timeout.
-        if (limit.IsCancellationRequested && !ct.IsCancellationRequested) throw new TimeoutException($"Operation timed out after {ms} ms.");
     }
 
     private async Task ExecAwait(TxlStep step, CancellationToken ct)
     {
         var target = step.Args.Trim();
-        var resolvedTarget = host.ResolveValue(target); // resolved once so the check and the await use the same handle
         string? result = null;
-        if (TxlArgs.TryParseCall(target, out var name, out var callArgs) && (target.Contains('(') || routines.ContainsKey(name) || EngineOps.Contains(name) || !HasTask(resolvedTarget)))
+        if (TxlArgs.TryParseCall(target, out var name, out var callArgs) && (target.Contains('(') || routines.ContainsKey(name) || EngineOps.Contains(name) || !HasTask(host.ResolveValue(name))))
             result = await ExecuteAsync(name, callArgs, ct).ConfigureAwait(true);
         else
-            result = await AwaitTaskAsync(resolvedTarget, ct).ConfigureAwait(true);
+            result = await AwaitTaskAsync(host.ResolveValue(target), ct).ConfigureAwait(true);
         if (step.Var is not null) Assign(step.Var, result ?? "");
     }
 
@@ -580,6 +557,8 @@ public sealed partial class TxlEngine : IDisposable
     {
         appCts.Cancel();
         DisposeNetwork();
+        DisposeDevices();
+        DisposeProcesses();
         foreach (var worker in workers.Values) worker.Cts.Cancel();
         foreach (var task in tasks.Values) task.Cts.Cancel();
     }
