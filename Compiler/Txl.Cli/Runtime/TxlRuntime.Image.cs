@@ -388,6 +388,7 @@ public static class TxlImageOps
         var points = new List<(int X, int Y)> { (sx, sy) };
         int cx = sx, cy = sy, dir = 0; // dir: where the backtrack pixel is, as an index into Clockwise (start: west)
         var limit = 8 * (w + h) + 4 * w * h / 4 + 16; var guard = 0;
+        (int, int)? second = null;
         while (guard++ < limit)
         {
             var moved = false;
@@ -402,7 +403,9 @@ public static class TxlImageOps
                 break;
             }
             if (!moved) break; // isolated pixel
-            if (cx == sx && cy == sy && cx + Clockwise[dir].Dx == sx - 1 && cy + Clockwise[dir].Dy == sy) break; // back at the start, entered the same way
+            // Done when the first step (start -> second pixel) is about to repeat.
+            if (second is null) second = (cx, cy);
+            else if (points[^1] == (sx, sy) && second == (cx, cy)) { points.RemoveAt(points.Count - 1); break; }
             points.Add((cx, cy));
         }
         return points;

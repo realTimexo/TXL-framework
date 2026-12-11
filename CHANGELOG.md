@@ -4,6 +4,20 @@ Notable changes to TXL are recorded here. Versions follow semantic versioning wh
 
 ## [Unreleased]
 
+## [0.12.0]
+
+### Added in 0.12.0
+- 2D games: `game`, `map`, `tile`, `player`/`npc`/`enemy`, `item`, `quest`, `dialogue`, `chest`, `trigger`, `menu`, `ability`, `effect`, `sound` blocks and the `canvas` element. See `Documentation/GAME.md` and `Examples/Adventure`.
+- Tiled (.tmj) map import, save slots, controller support, lighting, day/night, weather and particles.
+- Actions `gameSave`, `gameLoad`, `gamePause`, `gameResume`, `gameRun`, `gameGet`.
+
+### Fixed in 0.12.0
+- Vision projects now compile (missing imports and camera property lookup).
+- `change` actions are now connected to their controls.
+- Quoted text on the right of an assignment stays text.
+- `onerror` receives every failure, one after another; `break`/`continue` in `finally` work.
+- Safer processes, locks, sockets (TLS handshake limit, loopback UDP), camera and ShiftTracker handling.
+
 ## [0.11.0]
 
 ### Added in 0.11.0
@@ -74,6 +88,32 @@ Notable changes to TXL are recorded here. Versions follow semantic versioning wh
 ### Changed
 
 - Website footer now reads "TXL ● Timexo Studios".
+
+## [0.10.1] — 2026-12-02
+
+### Added
+
+- A self-test example covering core language, runtime, networking, and database features.
+- Branded website error pages, improved routing/security settings, updated documentation, and release resources.
+
+### Changed
+
+- Async routine parsing, task handling, timeouts, error reporting, and network connections are more reliable.
+- State updates and embedded HTML defaults are handled more consistently.
+- The CLI help lists `run`, `update`, and `uninstall` aliases with the project argument.
+- The website footer now reads "TXL ● Timexo Studios" and the documentation examples use routine-local socket connections.
+
+### Fixed
+
+- The `start` file from `info.json` now always controls window title, size, mode, and `main` styles; other `.txl` files cannot override them.
+- HTML/embed fragments containing only an `<iframe>` now fill the whole view without page margin, scrollbars, or a background around the frame.
+- The SDK uninstall preserves unrelated tools and files.
+- Generated applications no longer retain stale files from previous builds.
+
+### Validation
+
+- GitHub CI passed the solution build, regression suite, and AllFeatures syntax check.
+- Windows/.NET runtime behavior and WPF visuals still require validation on a Windows user session.
 
 ## [0.10.0] — 2026-11-28
 

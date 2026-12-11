@@ -1,0 +1,14 @@
+{
+  "name": "TXL Adventure",
+  "version": "1.0.1",
+  "developer": "Timexo",
+  "description": "A complete small top-down RPG written in TXL.",
+  "start": "main.txl",
+  "icon": "assets/app.ico",
+  "window": {
+    "width": 980,
+    "height": 620,
+    "resizable": true,
+    "background": "#20202A"
+  }
+}

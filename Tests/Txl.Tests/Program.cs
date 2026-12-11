@@ -467,6 +467,7 @@ foreach (var (asyncName, asyncBody) in AsyncRuntimeTests.All())
 foreach (var (deviceName, deviceBody) in DeviceTests.All())
     Test(deviceName, () => deviceBody().WaitAsync(TimeSpan.FromSeconds(45)).GetAwaiter().GetResult());
 
+foreach (var (gameName, gameBody) in GameTests.All()) Test(gameName, gameBody);
 foreach (var (visionName, visionBody) in VisionTests.All())
     Test(visionName, () => visionBody().WaitAsync(TimeSpan.FromSeconds(45)).GetAwaiter().GetResult());
 

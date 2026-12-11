@@ -36,7 +36,6 @@ internal sealed class TxlProcess
 {
     public Process Process = null!;
     public readonly ConcurrentQueue<string> Output = new();
-    public readonly StringBuilder All = new();
 }
 
 public sealed partial class TxlEngine
@@ -108,6 +107,9 @@ public sealed partial class TxlEngine
                     throw new InvalidOperationException($"'{text}' is not a function that returns {names.Length} values. Use `{string.Join(", ", names)} = functionName(...)`.");
                 var values = Functions.Call(fn, fnArgs.Select(a => EvalValue(a)).ToList());
                 if (values.Count != names.Length) throw new InvalidOperationException($"Function '{fn}' returns {values.Count} value(s) but {names.Length} name(s) were given.");
+                foreach (var name in names)
+                    if (!TxlScope.TryGet(name, out _) && !host.HasState(name))
+                        throw new InvalidOperationException($"'{name}' is not a known state or variable. Declare it first with `state = {name}: 0`.");
                 for (var i = 0; i < names.Length; i++) StoreValue(names[i], values[i]);
                 return true;
             }
@@ -127,7 +129,7 @@ public sealed partial class TxlEngine
             {
                 var min = args.Count > 1 ? (int)TxlExpression.ToNumber(R(1)) : 0; var max = args.Count > 2 ? (int)TxlExpression.ToNumber(R(2)) : 100;
                 if (max < min) throw new InvalidOperationException("random = result, min, max: max must not be smaller than min.");
-                SetOut(Need(args, 0, "random = resultName, min, max"), Random.Shared.Next(min, max + 1).ToString(CultureInfo.InvariantCulture));
+                SetOut(Need(args, 0, "random = resultName, min, max"), Random.Shared.NextInt64(min, (long)max + 1).ToString(CultureInfo.InvariantCulture));
                 return true;
             }
             case "env": SetOut(Need(args, 1, "env = variableName, resultName"), Environment.GetEnvironmentVariable(R(0)) ?? ""); return true;
@@ -184,12 +186,13 @@ public sealed partial class TxlEngine
             case "queuepop":
             {
                 var q = GetQueue(R(0));
+                var output = Need(args, 1, "queuePop = queue, resultName[, timeoutMs]"); // check before taking an item
                 var ms = args.Count > 2 && args[2].Length > 0 ? IntArg(args, 2, "queuePop timeout", 0, 86_400_000) : Timeout.Infinite;
                 string? item = null; var got = false;
                 try { got = await Task.Run(() => q.TryTake(out item, ms, ct), ct).ConfigureAwait(true); }
                 catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
                 if (!got && ms != Timeout.Infinite) throw new TimeoutException($"Queue '{R(0)}' stayed empty for {ms} ms.");
-                SetOut(Need(args, 1, "queuePop = queue, resultName[, timeoutMs]"), item ?? "");
+                SetOut(output, item ?? "");
                 return true;
             }
             case "queuecount": SetOut(Need(args, 1, "queueCount = queue, resultName"), GetQueue(R(0)).Count.ToString(CultureInfo.InvariantCulture)); return true;
@@ -217,13 +220,20 @@ public sealed partial class TxlEngine
 
     // ----- `lock = name (` --------------------------------------------------------------------------------------
 
+    private static readonly AsyncLocal<HashSet<string>?> HeldLocks = new();
+
     private async Task ExecLock(TxlStep step, Flow flow, CancellationToken ct)
     {
         var name = host.ResolveValue(step.Args);
+        var held = HeldLocks.Value;
+        if (held is not null && held.Contains(name))
+            throw new InvalidOperationException($"lock '{name}' is already held here; taking it again would wait forever.");
         var gate = locks.GetOrAdd(name, _ => new SemaphoreSlim(1, 1));
         await gate.WaitAsync(ct).ConfigureAwait(true);
+        // A new set per level: sibling tasks must not see each other's locks.
+        HeldLocks.Value = new HashSet<string>(held ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase) { name };
         try { await ExecBlock(step.Body, flow, ct).ConfigureAwait(true); }
-        finally { gate.Release(); }
+        finally { HeldLocks.Value = held; gate.Release(); }
     }
 
     // ----- processes --------------------------------------------------------------------------------------------
@@ -248,9 +258,10 @@ public sealed partial class TxlEngine
         try { process.Start(); }
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
         { throw new InvalidOperationException($"Could not start '{args[0]}': {e.Message}"); }
-        var stdout = process.StandardOutput.ReadToEndAsync(); var stderr = process.StandardError.ReadToEndAsync();
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct); cts.CancelAfter(timeout);
-        try { await process.WaitForExitAsync(cts.Token).ConfigureAwait(true); }
+        var stdout = process.StandardOutput.ReadToEndAsync(cts.Token); var stderr = process.StandardError.ReadToEndAsync(cts.Token);
+        // A grandchild can keep the pipes open after the program exits, so reading shares the same deadline.
+        try { await process.WaitForExitAsync(cts.Token).ConfigureAwait(true); await Task.WhenAll(stdout, stderr).WaitAsync(cts.Token).ConfigureAwait(true); }
         catch (OperationCanceledException)
         {
             try { process.Kill(true); } catch (InvalidOperationException) { }
@@ -263,20 +274,33 @@ public sealed partial class TxlEngine
         if (args.Count > 3 && args[3].Length > 0) SetOut(args[3], process.ExitCode.ToString(CultureInfo.InvariantCulture));
     }
 
+    private readonly object processGate = new();
+
     private void ProcStart(IReadOnlyList<string> args)
     {
         var name = host.ResolveValue(Need(args, 0, "procStart = name, program, arguments"));
-        if (processes.TryGetValue(name, out var old) && !old.Process.HasExited) throw new InvalidOperationException($"A process named '{name}' is already running.");
-        if (processes.Count >= 32) throw new InvalidOperationException("At most 32 processes can be tracked at once.");
         var entry = new TxlProcess { Process = new Process { StartInfo = StartInfo(host.ResolveValue(Need(args, 1, "procStart = name, program, arguments")), args.Count > 2 ? host.ResolveValue(args[2]) : "", true), EnableRaisingEvents = true } };
-        entry.Process.OutputDataReceived += (_, e) => { if (e.Data is not null) { entry.Output.Enqueue(e.Data); lock (entry.All) entry.All.AppendLine(e.Data); } };
-        entry.Process.ErrorDataReceived += (_, e) => { if (e.Data is not null) { entry.Output.Enqueue(e.Data); lock (entry.All) entry.All.AppendLine(e.Data); } };
-        try { entry.Process.Start(); }
-        catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
-        { throw new InvalidOperationException($"Could not start '{args[1]}': {e.Message}"); }
-        entry.Process.BeginOutputReadLine(); entry.Process.BeginErrorReadLine();
-        processes[name] = entry;
+        entry.Process.OutputDataReceived += (_, e) => { if (e.Data is not null) entry.Output.Enqueue(e.Data); };
+        entry.Process.ErrorDataReceived += (_, e) => { if (e.Data is not null) entry.Output.Enqueue(e.Data); };
+        lock (processGate) // name and capacity are checked and taken in one step
+        {
+            if (processes.TryGetValue(name, out var old) && !Exited(old)) throw new InvalidOperationException($"A process named '{name}' is already running.");
+            if (old is null && processes.Count >= 32)
+            {
+                var done = processes.FirstOrDefault(p => Exited(p.Value) && p.Value.Output.IsEmpty);
+                if (done.Key is null) throw new InvalidOperationException("At most 32 processes can be tracked at once.");
+                processes.TryRemove(done.Key, out _); done.Value.Process.Dispose();
+            }
+            try { entry.Process.Start(); }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException)
+            { entry.Process.Dispose(); throw new InvalidOperationException($"Could not start '{args[1]}': {e.Message}"); }
+            entry.Process.BeginOutputReadLine(); entry.Process.BeginErrorReadLine();
+            processes[name] = entry;
+            old?.Process.Dispose();
+        }
     }
+
+    private static bool Exited(TxlProcess p) { try { return p.Process.HasExited; } catch (InvalidOperationException) { return true; } }
 
     /// <summary>procRead = name, resultName takes the lines the process printed since the last read.</summary>
     private void ProcRead(IReadOnlyList<string> args)

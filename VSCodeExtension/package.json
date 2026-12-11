@@ -1,9 +1,9 @@
 {
   "name": "txl-language",
-  "displayName": "TXL Language Support",
-  "description": "Syntax highlighting and editor support for Terse eXtensible Language",
+  "displayName": "TXL Syntax Support",
+  "description": "Syntax highlighting, snippets, completions, hover help and live preview for TXL (Timexo Language) - including the 2D game system.",
   "icon": "icons/txl-language.png",
-  "version": "0.11.0",
+  "version": "0.12.0",
   "publisher": "timexo",
   "repository": {
     "type": "git",
@@ -13,11 +13,12 @@
     "vscode": "^1.85.0"
   },
   "categories": [
-    "Programming Languages"
+    "Programming Languages",
+    "Snippets",
+    "Formatters"
   ],
   "activationEvents": [
-    "onLanguage:txl",
-    "onCommand:txl.preview"
+    "onLanguage:txl"
   ],
   "main": "./extension.js",
   "contributes": {
@@ -77,5 +78,25 @@
   },
   "devDependencies": {
     "@vscode/vsce": "^4.1.1"
+  },
+  "keywords": [
+    "txl",
+    "timexo",
+    "wpf",
+    "windows",
+    "game",
+    "2d",
+    "syntax",
+    "highlighting",
+    "snippets"
+  ],
+  "galleryBanner": {
+    "color": "#1e1e2e",
+    "theme": "dark"
+  },
+  "license": "MIT",
+  "homepage": "https://txl.wuaze.com",
+  "bugs": {
+    "url": "https://github.com/realTimexo/TXL-framework/issues"
   }
 }

@@ -235,7 +235,9 @@ public sealed partial class TxlEngine : IDisposable
     private readonly Dictionary<string, TxlRoutine> routines = new(StringComparer.OrdinalIgnoreCase);
     private readonly string? errorHandler;
     private readonly CancellationTokenSource appCts = new();
-    private int reportingError;
+    private readonly Queue<(string Source, Exception Error)> pendingErrors = new();
+    private bool reportingError;
+    private static readonly AsyncLocal<bool> InErrorHandler = new();
 
     public TxlEngine(ITxlHost host, IEnumerable<TxlRoutine> routines, string? errorHandler = null)
     {
@@ -335,18 +337,41 @@ public sealed partial class TxlEngine : IDisposable
     {
         error = Unwrap(error);
         if (error is OperationCanceledException or TxlConnectionClosedException && source.StartsWith("handler", StringComparison.Ordinal)) return;
-        if (errorHandler is not null && routines.TryGetValue(errorHandler, out var handler) && Interlocked.CompareExchange(ref reportingError, 1, 0) == 0)
+        // Failures raised by the handler itself are shown directly, so a broken handler cannot call itself forever.
+        if (errorHandler is not null && !InErrorHandler.Value && routines.ContainsKey(errorHandler))
         {
-            var args = new List<string> { error.Message, source }.Take(handler.Parameters.Count).ToList();
-            _ = Task.Run(async () =>
+            lock (pendingErrors)
             {
-                try { await CallRoutineAsync(errorHandler, args, appCts.Token).ConfigureAwait(false); }
-                catch (Exception inner) when (inner is not OperationCanceledException) { host.ShowError("onerror", inner); }
-                finally { Interlocked.Exchange(ref reportingError, 0); }
-            });
+                if (pendingErrors.Count >= 100) { host.ShowError(source, error); return; }
+                pendingErrors.Enqueue((source, error));
+                if (reportingError) return;
+                reportingError = true;
+            }
+            _ = Task.Run(DeliverErrorsAsync);
             return;
         }
         host.ShowError(source, error);
+    }
+
+    private async Task DeliverErrorsAsync()
+    {
+        InErrorHandler.Value = true;
+        while (true)
+        {
+            (string Source, Exception Error) next;
+            lock (pendingErrors)
+            {
+                if (pendingErrors.Count == 0) { reportingError = false; return; }
+                next = pendingErrors.Dequeue();
+            }
+            try
+            {
+                var args = new List<string> { next.Error.Message, next.Source }.Take(routines[errorHandler!].Parameters.Count).ToList();
+                await CallRoutineAsync(errorHandler!, args, appCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception inner) { host.ShowError("onerror", inner); }
+        }
     }
 
     public static Exception Unwrap(Exception e) => e is AggregateException { InnerExceptions.Count: > 0 } a ? Unwrap(a.InnerExceptions[0]) : e;
@@ -456,7 +481,7 @@ public sealed partial class TxlEngine : IDisposable
             {
                 var cleanup = new Flow();
                 await ExecBlock(step.Finally, cleanup, CancellationToken.None).ConfigureAwait(true);
-                if (cleanup.Signal == Signal.Return) { flow.Signal = Signal.Return; flow.Value = cleanup.Value; }
+                if (cleanup.Signal != Signal.None) { flow.Signal = cleanup.Signal; flow.Value = cleanup.Value; }
             }
         }
     }
@@ -499,10 +524,16 @@ public sealed partial class TxlEngine : IDisposable
     {
         var target = step.Args.Trim();
         string? result = null;
-        if (TxlArgs.TryParseCall(target, out var name, out var callArgs) && (target.Contains('(') || routines.ContainsKey(name) || EngineOps.Contains(name) || !HasTask(host.ResolveValue(name))))
-            result = await ExecuteAsync(name, callArgs, ct).ConfigureAwait(true);
-        else
-            result = await AwaitTaskAsync(host.ResolveValue(target), ct).ConfigureAwait(true);
+        var isCall = TxlArgs.TryParseCall(target, out var name, out var callArgs);
+        string? handle = null;
+        if (isCall && !target.Contains('(') && !routines.ContainsKey(name) && !EngineOps.Contains(name))
+        {
+            // Read the handle once: another task may overwrite the variable while we look at it.
+            var value = host.ResolveValue(name);
+            if (HasTask(value)) handle = value;
+        }
+        if (isCall && handle is null) result = await ExecuteAsync(name, callArgs, ct).ConfigureAwait(true);
+        else result = await AwaitTaskAsync(handle ?? host.ResolveValue(target), ct).ConfigureAwait(true);
         if (step.Var is not null) Assign(step.Var, result ?? "");
     }
 

@@ -34,3 +34,9 @@ Read this first when you continue work on this repo. Current version: **0.11.0**
 - Windows OpenCV backend changes are not compiled on Linux; verify with `txl --preview Examples/ShiftTracker` on Windows.
 - V1/V2/Hold semantics are an interpretation (tap / hold while in gear / keep last gear): confirm with the owner.
 - Open: descendant tracking for `procRun` timeouts (job object / process group).
+
+## 0.12.0: game engine
+- GameParser.cs strips game blocks before the normal parser (line numbers kept); GameCatalog holds a TxlGameDefinition.
+- Runtime/TxlRuntime.Game*.cs: portable engine and software renderer (tested on Linux, Tests/Txl.Tests/GameTests.cs).
+- RuntimeWindows/TxlGame.Windows.cs: WPF view, input, XInput, audio. Only copied when the project has a game.
+- Open: verify on Windows (`txl --preview Examples/SelfTest` and `Examples/Adventure`): WPF compile, scaling, focus, audio, controller, PNG sheets.

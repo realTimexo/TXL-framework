@@ -165,7 +165,7 @@ public static class TxlDeviceOps
             "camset" => (3, 3), "camstatus" => (2, 2), "camclose" => (1, 1),
             "caminfo" => (2, 4), "camprop" => (3, 3), "cammode" => (3, 5), "camauto" => (2, 5), "camonstatus" => (2, 2), "camframeinfo" => (2, 5), "cambuffer" => (2, 2), "camframe" => (3, 3), "camwait" => (1, 3),
             "clock" => (1, 1), "delayprecise" => (1, 1), "workerthread" => (3, 4),
-            "shiftnew" => (1, 2), "shiftdelete" => (1, 1), "shiftfeatures" => (2, 9), "shiftset" => (3, 3), "shiftmapkey" => (3, 3), "shiftmapbutton" => (4, 4), "shiftmapclear" => (1, 2), "shifttrain" => (3, 10), "shifttrainclear" => (1, 2), "shiftsamples" => (3, 3), "shiftrecord" => (3, 5), "shiftfeed" => (2, 3), "shiftlost" => (1, 2), "shiftgear" => (2, 5), "shiftstatus" => (2, 2), "shiftoutput" => (2, 2), "shiftreset" => (1, 2), "shiftexport" => (2, 2), "shiftimport" => (2, 2), "shiftongear" => (2, 2), "shiftonstatus" => (2, 2),
+            "shiftnew" => (1, 2), "shiftdelete" => (1, 1), "shiftfeatures" => (2, 9), "shiftset" => (3, 3), "shiftmapkey" => (3, 3), "shiftmapbutton" => (4, 4), "shiftmapclear" => (1, 2), "shifttrain" => (3, 10), "shifttrainclear" => (1, 2), "shiftsamples" => (3, 3), "shiftrecord" => (3, 5), "shiftfeed" => (2, 9), "shiftlost" => (1, 2), "shiftgear" => (2, 5), "shiftstatus" => (2, 2), "shiftoutput" => (2, 2), "shiftreset" => (1, 2), "shiftexport" => (2, 2), "shiftimport" => (2, 2), "shiftongear" => (2, 2), "shiftonstatus" => (2, 2),
             "kbpress" => (1, 2), "kbdown" => (1, 1), "kbup" => (1, 1), "kbcombo" => (1, 2), "kbtype" => (1, 2), "kbreleaseall" => (0, 0), "kbisdown" => (2, 2),
             "vjoyenabled" => (1, 1), "vjoystatus" => (2, 2), "vjoyacquire" => (1, 1), "vjoyrelease" => (1, 1), "vjoyaxis" => (3, 3),
             "vjoybutton" => (3, 3), "vjoypress" => (2, 3), "vjoypov" => (3, 3), "vjoyreset" => (1, 1),
@@ -356,13 +356,15 @@ public sealed partial class TxlEngine
         var height = OptionalIntArg(args, 3, "camera height", 0, 16, 4320);
         if ((width == 0) != (height == 0)) throw new InvalidOperationException("camOpen needs both width and height, or neither.");
         var fps = OptionalIntArg(args, 4, "camera fps", 0, 1, 240);
-        lock (deviceGate)
+        bool reserved;
+        lock (deviceGate) // take the slot before the slow open
         {
             if (!openCameras.Contains(id) && openCameras.Count >= MaxCameras) throw new InvalidOperationException($"At most {MaxCameras} cameras can be open at once.");
+            reserved = openCameras.Add(id);
         }
         cameraUsed = true;
-        Camera.Open(id, index, width, height, fps);
-        lock (deviceGate) openCameras.Add(id);
+        try { Camera.Open(id, index, width, height, fps); }
+        catch { if (reserved) lock (deviceGate) openCameras.Remove(id); throw; }
         CameraOpened(id, index, width, height, fps);
     }
 
@@ -394,9 +396,11 @@ public sealed partial class TxlEngine
         }
         cameraUsed = true;
         var state = OpenCamState(id);
+        var (oldFps, oldTrigger, oldTicks) = (state.StartFps, state.UserTrigger, state.LastTicks);
         state.StartFps = fps;
         state.UserTrigger = onFrame;
-        StartCameraStream(state);
+        try { StartCameraStream(state); }
+        catch { state.StartFps = oldFps; state.UserTrigger = oldTrigger; lock (state.Lock) state.LastTicks = oldTicks; throw; }
     }
 
     /// <summary>camRead = id[,frame]</summary>
@@ -438,6 +442,10 @@ public sealed partial class TxlEngine
         if (lower is "cvload") resolved[1] = DeviceHost.ResolveDevicePath(resolved[1], false);
         else if (lower is "cvsave") resolved[1] = DeviceHost.ResolveDevicePath(resolved[1], true);
         else if (lower is "cvdetect") resolved[2] = DeviceHost.ResolveDevicePath(resolved[2], false);
+        if (lower is "cvfree" && resolved.Length > 0)
+        {
+            if (resolved[0].Trim().Equals("all", StringComparison.OrdinalIgnoreCase)) FreeAllIntegrals(); else FreeIntegral(resolved[0]);
+        }
         var results = Vision.Execute(op, resolved);
         for (var slot = 0; slot < spec.Out.Length; slot++)
             if (spec.Out[slot] < args.Count && slot < results.Count) SetOut(args[spec.Out[slot]], results[slot]);
@@ -500,11 +508,15 @@ public sealed partial class TxlEngine
     private void ReleaseAllKeys()
     {
         int[] pressed;
-        lock (deviceGate) { pressed = keysDown.ToArray(); keysDown.Clear(); }
+        lock (deviceGate) pressed = keysDown.ToArray();
         if (pressed.Length == 0 || !keyboardUsed) return;
         var keyboard = DeviceHost.KeyboardBackend;
         if (keyboard is null) return;
-        foreach (var vk in pressed) { try { keyboard.Key(vk, false); } catch { /* best effort */ } }
+        foreach (var vk in pressed)
+        {
+            // A key stays tracked until Windows accepted the release, so it can be retried.
+            try { keyboard.Key(vk, false); lock (deviceGate) keysDown.Remove(vk); } catch { /* try the other keys */ }
+        }
     }
 
     // ----- vJoy ------------------------------------------------------------------------------------------------

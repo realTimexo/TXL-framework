@@ -154,7 +154,7 @@ public sealed class TxlShiftTracker
     {
         lock (sync)
         {
-            if (recordSignal is { Task.IsCompleted: false }) throw new InvalidOperationException($"Tracker '{Name}' is already recording samples.");
+            if (recordSignal is not null) throw new InvalidOperationException($"Tracker '{Name}' is already recording samples.");
             recordGear = CheckGear(gearName); recordRemaining = count; recordDone = 0;
             return recordSignal = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
@@ -374,8 +374,14 @@ public sealed partial class TxlEngine
             {
                 var t = Tracker(args, 0); trackers.TryRemove(t.Name, out _); await ShiftReleaseAsync(t, ct).ConfigureAwait(true); return true;
             }
-            case "shiftfeatures": Tracker(args, 0).SetFeatures(Enumerable.Range(1, args.Count - 1).Select(R).ToList()); return true;
-            case "shiftset": Tracker(args, 0).SetOption(R(1), R(2)); return true;
+            case "shiftfeatures": { var t = Tracker(args, 0); var specs = Enumerable.Range(1, args.Count - 1).Select(R).ToList(); await ShiftChangeAsync(t, () => t.SetFeatures(specs), ct).ConfigureAwait(true); return true; }
+            case "shiftset":
+            {
+                var t = Tracker(args, 0); var option = R(1); var value = R(2);
+                if (option.Equals("mode", StringComparison.OrdinalIgnoreCase)) await ShiftChangeAsync(t, () => t.SetOption(option, value), ct).ConfigureAwait(true);
+                else t.SetOption(option, value);
+                return true;
+            }
             case "shiftmapkey":
             {
                 var t = Tracker(args, 0); var gear = TxlShiftTracker.CheckGear(R(1));
@@ -397,7 +403,19 @@ public sealed partial class TxlEngine
                 return true;
             }
             case "shifttrain": { var t = Tracker(args, 0); t.AddSample(R(1), Measurements(t, args, 2)); return true; }
-            case "shifttrainclear": Tracker(args, 0).ClearSamples(args.Count > 1 ? R(1) : null); return true;
+            case "shifttrainclear":
+            {
+                var t = Tracker(args, 0); var which = args.Count > 1 ? R(1) : null;
+                await t.Output.WaitAsync(ct).ConfigureAwait(true);
+                try
+                {
+                    t.ClearSamples(which);
+                    var active = t.Gear;
+                    if (t.SampleCount(null) == 0 || (active != TxlShiftTracker.Neutral && t.SampleCount(active) == 0)) { await ReleaseShiftHeldAsync(t, ct).ConfigureAwait(true); t.Reset(); }
+                }
+                finally { t.Output.Release(); }
+                return true;
+            }
             case "shiftsamples":
             {
                 var t = Tracker(args, 0); var gear = R(1);
@@ -461,7 +479,13 @@ public sealed partial class TxlEngine
                 await ShiftReleaseAsync(t, ct).ConfigureAwait(true); t.Reset(); return true;
             }
             case "shiftexport": SetOut(Arg(args, 1), Tracker(args, 0).Export()); return true;
-            case "shiftimport": Tracker(args, 0).Import(R(1)); return true;
+            case "shiftimport":
+            {
+                var t = Tracker(args, 0); var json = R(1);
+                new TxlShiftTracker(t.Name).Import(json); // a bad file fails here and changes nothing
+                await ShiftChangeAsync(t, () => t.Import(json), ct).ConfigureAwait(true);
+                return true;
+            }
             case "shiftongear": Tracker(args, 0).GearRoutine = CheckEventRoutine(Arg(args, 1), 4, "shiftOnGear"); return true;
             case "shiftonstatus": Tracker(args, 0).StatusRoutine = CheckEventRoutine(Arg(args, 1), 3, "shiftOnStatus"); return true;
         }
@@ -511,8 +535,21 @@ public sealed partial class TxlEngine
         return Task.CompletedTask;
     }
 
+    /// <summary>Changes a tracker while no output is being sent and nothing stays pressed.</summary>
+    private async Task ShiftChangeAsync(TxlShiftTracker t, Action change, CancellationToken ct)
+    {
+        await t.Output.WaitAsync(ct).ConfigureAwait(true);
+        try { await ReleaseShiftHeldAsync(t, ct).ConfigureAwait(true); change(); }
+        finally { t.Output.Release(); }
+    }
+
+    private bool HeldByOther(TxlShiftTracker t, TxlShiftOutput output)
+        => trackers.Values.Any(other => { if (other == t) return false; lock (other.Held) return other.Held.Contains(output); });
+
     private void ShiftSet(TxlShiftTracker t, TxlShiftOutput output, bool down)
     {
+        // A key or button shared by two trackers goes up only when the last one lets go.
+        if (!down && HeldByOther(t, output)) { lock (t.Held) t.Held.Remove(output); return; }
         if (output.Kind == "key") KeyboardKey(output.Key, down);
         else
         {
@@ -531,7 +568,7 @@ public sealed partial class TxlEngine
         for (var i = held.Count - 1; i >= 0; i--)
         {
             try { ShiftSet(t, held[i], false); }
-            catch (Exception e) { first ??= e; lock (t.Held) t.Held.Remove(held[i]); }
+            catch (Exception e) { first ??= e; } // stays in Held for a later retry
         }
         if (first is not null) throw new InvalidOperationException("Could not release a tracker output: " + first.Message, first);
         return Task.CompletedTask;
