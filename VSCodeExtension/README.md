@@ -1,4 +1,4 @@
-# TXL Language Support for VS Code
+# TXL Syntax Support for VS Code
 
 Provides TXL syntax highlighting, snippets, contextual completions, hover help, formatting, and a native preview command.
 
