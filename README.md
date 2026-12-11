@@ -14,6 +14,10 @@
 
 TXL is a line-oriented language and compiler for native Windows desktop interfaces. The compiler emits WPF applications for .NET 9; it does **not** generate a web app. This repository includes the compiler, runtime template, VS Code extension, examples, documentation, and an installable `txl` CLI.
 
+## 2D games
+
+TXL can also build complete 2D games (tile maps, characters, quests, combat, save slots) with the same simple syntax. See [Documentation/GAME.md](Documentation/GAME.md) and `txl --preview Examples/Adventure`.
+
 ## Install and build
 
 The Windows installer sets up the .NET 9 SDK in your user profile when needed, installs the latest TXL compiler as a per-user .NET global tool, and adds the tool directory to your user PATH. It does not require administrator rights. “Global” means available to your Windows user from any terminal, not installed machine-wide.

@@ -32,7 +32,11 @@ if (!Directory.Exists(project))
     return 2;
 }
 
-if (command == "watch") return await HotReload.RunAsync(project);
+if (command == "watch")
+{
+    if (!OperatingSystem.IsWindows()) { Console.Error.WriteLine("txl --watch runs the WPF app, so it works only on Windows. Use 'txl --check' here."); return 1; }
+    return await HotReload.RunAsync(project);
+}
 
 var validation = ProjectValidator.Validate(project);
 if (!PrintDiagnostics(validation.Diagnostics, project)) return 1;
@@ -61,6 +65,7 @@ foreach (var pair in startWindow) WindowCatalog.Settings[pair.Key] = pair.Value;
 foreach (var style in startStyles) foreach (var property in style.Value) StyleCatalog.Add(style.Key, property.Key, property.Value);
 if (!PrintDiagnostics(pageDiagnostics, project)) return 1;
 if (!PrintDiagnostics(ActionValidator.Validate(pagePrograms), project)) return 1;
+if (!PrintDiagnostics(GameParser.Validate(project), project)) return 1;
 if (WindowCatalog.Settings.TryGetValue("icon", out var windowIcon) && !File.Exists(Path.Combine(project, windowIcon)))
 {
     PrintDiagnostics(new List<Diagnostic> { new(source, 1, 1, Severity.Error, $"Window icon '{windowIcon}' does not exist. Add the icon file under the project folder or change the path in the window block.") }, project);
@@ -107,13 +112,13 @@ try
     // OpenCV is large, so its packages are only added when a .txl file uses cam*, cv* or a frame element.
     var usesVision = Directory.GetFiles(project, "*.txl", SearchOption.AllDirectories)
         .Where(file => !Path.GetRelativePath(project, file).Split(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar).Any(part => part is "dist" or ".txl-generated" or ".git" or "bin" or "obj"))
-        .Any(file => TxlRuntime.TxlDeviceOps.UsesVision(File.ReadAllText(file)));
+        .Any(file => TxlRuntime.TxlDeviceOps.UsesVision(string.Join("\n", Lexer.Lines(File.ReadAllText(file), file, new List<Diagnostic>()).Select(l => l.Token.Value))));
     // A previous build may have used the other OpenCV backend; two TxlVision classes would not compile.
-    foreach (var stale in Directory.GetFiles(generated, "TxlDevices.*.cs")) File.Delete(stale);
+    foreach (var stale in Directory.GetFiles(generated, "TxlDevices.*.cs").Concat(Directory.GetFiles(generated, "TxlGame.*.cs"))) File.Delete(stale);
     await PackageRemoteFontsAsync(generated);
     File.WriteAllText(Path.Combine(generated, "Runtime.cs"), WpfEmitter.Emit(info, parsed.Program!, project, pagePrograms));
     File.WriteAllText(Path.Combine(generated, "GeneratedApp.csproj"), WpfEmitter.ProjectFile(info, usesVision));
-    foreach (var (supportName, supportContent) in WpfEmitter.SupportFiles(usesVision)) File.WriteAllText(Path.Combine(generated, supportName), supportContent);
+    foreach (var (supportName, supportContent) in WpfEmitter.SupportFiles(usesVision, GameCatalog.HasGame)) File.WriteAllText(Path.Combine(generated, supportName), supportContent);
     if (command == "preview")
     {
         if (!OperatingSystem.IsWindows())

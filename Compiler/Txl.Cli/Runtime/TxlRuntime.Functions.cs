@@ -30,6 +30,7 @@ public static class TxlJson
             else if (m.Groups[2].Success) parts.Add(m.Groups[2].Value);
             else parts.Add(m.Groups[3].Value.Trim());
         }
+        if (path[consumed..].Trim().Trim('.').Length > 0) throw new InvalidOperationException($"Bad JSON path '{path}'. Use names and indexes like items[0].title.");
         return parts;
     }
 
@@ -149,8 +150,8 @@ public static class TxlJson
         return node is JsonObject o ? new JsonArray(o.Select(p => (JsonNode?)JsonValue.Create(p.Key)).ToArray()).ToJsonString() : "[]";
     }
 
-    public static string Pretty(string json) => ParseDocument(json)?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "";
-    public static string Minify(string json) => ParseDocument(json)?.ToJsonString() ?? "";
+    public static string Pretty(string json) => json.Trim() == "null" ? "null" : ParseDocument(json)?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "";
+    public static string Minify(string json) => json.Trim() == "null" ? "null" : ParseDocument(json)?.ToJsonString() ?? "";
     public static bool IsValid(string json) { try { JsonDocument.Parse(json).Dispose(); return true; } catch (JsonException) { return false; } }
     public static string Quote(string text) => JsonValue.Create(text)!.ToJsonString();
 
@@ -225,7 +226,10 @@ public sealed class TxlFunctionTable
                 switch (step.Kind)
                 {
                     case "return":
-                        Result = TxlExpression.SplitTop(step.Args).Select(part => Eval(part, step.Line)).ToList();
+                        var parts = TxlExpression.SplitTop(step.Args).ToList();
+                        // `return = Hello, ${name}` is one text; `return = a, b` returns two values.
+                        if (parts.Count > 1 && parts.Any(p => Regex.IsMatch(p.Trim(), @"^[A-Za-z_]\w*$") && !Vars.ContainsKey(p.Trim()) && p.Trim() is not ("true" or "false"))) parts = new() { step.Args };
+                        Result = parts.Select(part => Eval(part, step.Line)).ToList();
                         return Flow.Return;
                     case "break": return Flow.Break;
                     case "continue": return Flow.Continue;
@@ -249,6 +253,7 @@ public sealed class TxlFunctionTable
                         var count = (int)Math.Clamp(TxlExpression.ToNumber(Eval(step.Args, step.Line)), 0, 100_000);
                         for (var i = 0; i < count; i++)
                         {
+                            if (++steps > MaxSteps) throw new InvalidOperationException($"Function '{function.Name}' ran for too long (is there a loop that never ends?).");
                             Vars["index"] = i.ToString(CultureInfo.InvariantCulture);
                             var flow = Exec(step.Body);
                             if (flow == Flow.Break) break;
@@ -261,6 +266,7 @@ public sealed class TxlFunctionTable
                         var items = TxlJson.Items(Eval(step.Args, step.Line));
                         for (var i = 0; i < items.Count; i++)
                         {
+                            if (++steps > MaxSteps) throw new InvalidOperationException($"Function '{function.Name}' ran for too long (is there a loop that never ends?).");
                             Vars[step.Var ?? "item"] = items[i]; Vars["index"] = i.ToString(CultureInfo.InvariantCulture);
                             var flow = Exec(step.Body);
                             if (flow == Flow.Break) break;
@@ -310,7 +316,7 @@ public sealed class TxlFunctionTable
         if (steps is null) yield break;
         foreach (var step in steps)
         {
-            if (step.Kind is "start" or "await" or "try" or "parallel" or "timeout" or "throw")
+            if (step.Kind is "start" or "await" or "try" or "parallel" or "timeout" or "throw" or "lock")
                 yield return (step.Line, $"`{step.Kind}` cannot be used inside a function. Functions are pure: let, assignments, if, while, repeat, for and return.");
             else if (step.Kind == "op" && step.Name.ToLowerInvariant() is not ("let" or "set" or "assign" or "assignadd" or "assignsub" or "assignmul" or "assigndiv"))
                 yield return (step.Line, $"`{step.Name}` is an action, and functions cannot run actions. Put it in an async routine or action block instead.");

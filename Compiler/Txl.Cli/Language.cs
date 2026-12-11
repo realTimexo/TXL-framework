@@ -61,7 +61,10 @@ public static class Lexer
                     while (beforeHash >= start && char.IsWhiteSpace(line[beforeHash])) beforeHash--;
                     var isNumericColorValue = beforeHash >= start && char.IsWhiteSpace(line[end - 1]) && Regex.IsMatch(line[start..(beforeHash + 1)].Trim(), @"(?:^|\s)(?:\d+(?:\.\d+)?|solid)$", RegexOptions.IgnoreCase);
                     var isHexColor = beforeHash >= start && ((line[beforeHash] is '=' or ':') || isNumericColorValue) && Regex.IsMatch(line[(end + 1)..], @"^(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})(?:\s|$)");
-                    if (!isHexColor) break;
+                    // `linear(90, @accent, #000)`: a colour stop inside an argument list is not a comment.
+                    var inList = beforeHash >= start && line[beforeHash] is ',' or '(' && line[start..end].Count(ch => ch == '(') > line[start..end].Count(ch => ch == ')')
+                        && Regex.IsMatch(line[(end + 1)..], @"^(?:[0-9A-Fa-f]{3,4}|[0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})\s*[,)]");
+                    if (!isHexColor && !inList) break;
                 }
                 if (c == '"' || (c == '\'' && (inQuote ? quote == c : end == start || char.IsWhiteSpace(line[end - 1]))))
                 {
@@ -76,7 +79,7 @@ public static class Lexer
                 continue;
             }
             var rawLine = line[start..end].TrimEnd();
-            var field = Regex.Match(rawLine, @"^([A-Za-z][\w-]*)\s*[=:]");
+            var field = Regex.Match(rawLine, @"^([A-Za-z][\w-]*)(?:\([^)]*\)|\.[\w-]+)*\s*[=:]");
             var value = field.Success && LiteralFields.Contains(field.Groups[1].Value) ? rawLine : NormalizeInterpolation(rawLine);
             if (value.Length > 0) output.Add((new Token(value, n + 1, start + 1), file));
         }
@@ -113,13 +116,14 @@ public sealed class Parser
         RuntimeStateCatalog.Reset();
         WindowCatalog.Reset();
         RoutineCatalog.Reset();
+        GameCatalog.Reset();
     }
 
     private static ParseResult ParseCore(string text, string file, bool resetCatalogs)
     {
         if (resetCatalogs) ResetCatalogs();
         var diagnostics = new List<Diagnostic>();
-        var parser = new Parser(Lexer.Lines(text, file, diagnostics), diagnostics);
+        var parser = new Parser(Lexer.Lines(GameParser.Extract(text, file, diagnostics), file, diagnostics), diagnostics);
         var nodes = parser.ReadBlock(false);
         return new ParseResult(diagnostics.Any(d => d.Severity == Severity.Error) ? null : new ProgramAst(nodes), diagnostics);
     }
@@ -394,7 +398,7 @@ public sealed class Parser
             {
                 var kind = element.Groups[1].Value.ToLowerInvariant();
                 if (kind == "embed") kind = "html";
-                if (kind is not ("text" or "button" or "image" or "video" or "frame" or "html" or "embed" or "input" or "checkbox" or "list" or "line" or "space"))
+                if (kind is not ("text" or "button" or "image" or "video" or "frame" or "html" or "embed" or "input" or "checkbox" or "list" or "line" or "space" or "canvas"))
                 {
                     diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, $"Unknown command '{kind}'."));
                     continue;
@@ -575,11 +579,11 @@ public sealed class Parser
             {
                 step.Kind = "op"; step.Name = "set"; step.Args = stepDeclared.Groups[2].Value + "," + Unquote(stepDeclared.Groups[3].Value); steps.Add(step); continue;
             }
-            m = Regex.Match(source, @"^([A-Za-z][\w-]*)\s*(?:=|:)\s*(.*)$", RegexOptions.Singleline);
+            m = Regex.Match(source, @"^([A-Za-z_][\w-]*)\s*(?:=|:)\s*(.*)$", RegexOptions.Singleline);
             var call = Regex.Match(source, @"^([A-Za-z][\w-]*)\((.*)\)$", RegexOptions.Singleline);
             if (!m.Success && call.Success) m = call;
             if (!m.Success) { Error($"Cannot parse async routine statement: '{source}'. Use `action = arguments`, `action(arguments)`, or a control block such as `if = condition (`."); continue; }
-            var keyword = m.Groups[1].Value; var value = Unquote(m.Groups[2].Value.Trim());
+            var keyword = m.Groups[1].Value; var rawValue = m.Groups[2].Value.Trim(); var value = Unquote(rawValue);
             switch (keyword.ToLowerInvariant())
             {
                 case "return": step.Kind = "return"; step.Args = value; break;
@@ -603,7 +607,7 @@ public sealed class Parser
                 default:
                     step.Kind = "op"; step.Name = keyword; step.Args = value;
                     // `count = 5` (a name that is not an action) assigns to a state or local; the validator confirms it exists.
-                    if (m != call && !IsOperationName(keyword, "")) { step.Name = "assign"; step.Args = keyword + TxlArgs.AssignSeparator + value; }
+                    if (m != call && !IsOperationName(keyword, "")) { step.Name = "assign"; step.Args = keyword + TxlArgs.AssignSeparator + rawValue; }
                     break;
             }
             steps.Add(step);
@@ -749,7 +753,7 @@ public sealed class Parser
         if (compound.Success)
         {
             name = compound.Groups[2].Value switch { "+=" => "assignAdd", "-=" => "assignSub", "*=" => "assignMul", _ => "assignDiv" };
-            value = compound.Groups[1].Value + TxlArgs.AssignSeparator + Unquote(compound.Groups[3].Value);
+            value = compound.Groups[1].Value + TxlArgs.AssignSeparator + compound.Groups[3].Value.Trim();
             return true;
         }
         var many = MultiAssignPattern.Match(line);
@@ -761,7 +765,7 @@ public sealed class Parser
         {
             name = assignment.Groups[1].Value;
             value = Unquote(assignment.Groups[2].Value);
-            if (eventName != "hover" && !IsOperationName(name, eventName)) { value = name + TxlArgs.AssignSeparator + value; name = "assign"; }
+            if (eventName != "hover" && !IsOperationName(name, eventName)) { value = name + TxlArgs.AssignSeparator + assignment.Groups[2].Value.Trim(); name = "assign"; }
             return true;
         }
         var call = Regex.Match(line, @"^([A-Za-z][\w-]*)\((.*)\)$", RegexOptions.Singleline);
@@ -860,7 +864,7 @@ public sealed class Parser
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Alignment must be left, center, right, or stretch."));
         if (normalized == "cursor" && value.ToLowerInvariant() is not ("pointer" or "hand" or "arrow" or "appstarting" or "cross" or "help" or "text" or "ibeam" or "no" or "sizeall" or "sizenesw" or "sizens" or "sizenwse" or "sizewe" or "up" or "wait" or "none" or "pen" or "scrollall" or "scrolln" or "scrollne" or "scrollns" or "scrollnw" or "scrolls" or "scrollse" or "scrollsw" or "scrollw" or "scrollwe"))
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Cursor must be pointer, hand, arrow, text, wait, cross, help, no, sizeall, a resize cursor, a scroll cursor, up, none, pen, or appstarting."));
-        if (normalized == "layout" && !Regex.IsMatch(value.Trim(), @"^(?:vertical|horizontal|absolute|canvas|wrap|responsive(?:\(\s*\d+\s*\))?)$", RegexOptions.IgnoreCase))
+        if (normalized == "layout" && !Regex.IsMatch(value.Trim(), @"^(?:vertical|horizontal|absolute|canvas|wrap|responsive(?:\(\s*\d{1,6}\s*\))?)$", RegexOptions.IgnoreCase))
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Layout must be vertical, horizontal, absolute, wrap, or responsive(width) — responsive(600) is horizontal when the window is at least 600 wide."));
         if (normalized is "border" or "stroke" && !Regex.IsMatch(value, @"^(?:(?:\d+(?:\.\d+)?\s+)?(?:solid\s+)?)?(?:#[0-9a-fA-F]{3,8}|@[\w-]+|[A-Za-z][A-Za-z0-9 _-]*)$"))
             diagnostics.Add(new(file, token.Line, token.Column, Severity.Error, "Border/stroke must be a color or a width and color, such as '1 #333333'."));
@@ -972,7 +976,8 @@ public static class KnownActions
         "arrayAdd", "arrayGet", "arrayRemove", "objectSet", "objectGet", "objectRemove", "httpGet", "httpPost", "call",
         "fileWrite", "fileAppend", "fileRead", "fileDelete", "fileExists", "timerStart", "timerStop",
         "dbExecute", "dbQuery", "dbScalar", "dbBegin", "dbCommit", "dbRollback", "page", "back", "throw", "try",
-        "setTheme", "toggleTheme", "showModal", "closeModal"
+        "setTheme", "toggleTheme", "showModal", "closeModal",
+        "gameSave", "gameLoad", "gamePause", "gameResume", "gameRun", "gameGet"
     };
     public static bool IsBuiltin(string name) => Builtins.Contains(name);
     public static bool IsKnown(string name) => Builtins.Contains(name) || TxlEngine.EngineOps.Contains(name) || RoutineCatalog.Definitions.ContainsKey(name);
@@ -1118,14 +1123,16 @@ public static class ActionValidator
     internal static string? ComputedCycle(string start)
     {
         var path = new List<string>();
+        var done = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         bool Visit(string name)
         {
             if (path.Contains(name, StringComparer.OrdinalIgnoreCase)) { path.Add(name); return name.Equals(start, StringComparison.OrdinalIgnoreCase); }
-            if (!RuntimeStateCatalog.Computed.TryGetValue(name, out var expression)) return false;
+            if (done.Contains(name) || !RuntimeStateCatalog.Computed.TryGetValue(name, out var expression)) return false;
             path.Add(name);
             foreach (Match id in Regex.Matches(expression, @"[A-Za-z_]\w*"))
                 if (RuntimeStateCatalog.Computed.ContainsKey(id.Value) && Visit(id.Value)) return true;
             path.RemoveAt(path.Count - 1);
+            done.Add(name);
             return false;
         }
         return Visit(start) ? string.Join(" -> ", path) : null;
@@ -1138,7 +1145,7 @@ public static class ActionValidator
             CheckAssignment(name, args, file, line, where, diagnostics, severity);
             return;
         }
-        if (args.Count > 0 && !args[0].Contains("${") && (name.Equals("showModal", StringComparison.OrdinalIgnoreCase) || name.Equals("setTheme", StringComparison.OrdinalIgnoreCase)))
+        if (args.Count > 0 && !args[0].Contains("${") && !RuntimeStateCatalog.Initial.ContainsKey(args[0]) && (name.Equals("showModal", StringComparison.OrdinalIgnoreCase) || name.Equals("setTheme", StringComparison.OrdinalIgnoreCase)))
         {
             var isModal = name.Equals("showModal", StringComparison.OrdinalIgnoreCase);
             var known = isModal ? ModalCatalog.Definitions.Keys : (IEnumerable<string>)ThemeCatalog.Themes.Keys;

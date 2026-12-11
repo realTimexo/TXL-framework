@@ -1,6 +1,8 @@
 #nullable enable
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows.Media.Imaging;
 using OpenCvSharp;
 using OpenCvSharp.WpfExtensions;
@@ -18,6 +20,7 @@ public sealed class TxlVision : ITxlCameraBackend, ITxlVisionBackend
     {
         public VideoCapture Capture = null!;
         public readonly object Lock = new();
+        public readonly object Publish = new();
         public CancellationTokenSource? Cts;
         public Task? Loop;
         public volatile string State = "open";
@@ -99,7 +102,11 @@ public sealed class TxlVision : ITxlCameraBackend, ITxlVisionBackend
         if (width >= 1280) capture.Set(VideoCaptureProperties.FourCC, VideoWriter.FourCC('M', 'J', 'P', 'G'));
         if (width > 0 && height > 0) { capture.Set(VideoCaptureProperties.FrameWidth, width); capture.Set(VideoCaptureProperties.FrameHeight, height); }
         if (fps > 0) capture.Set(VideoCaptureProperties.Fps, fps);
-        lock (gate) cameras[id] = new Camera { Capture = capture };
+        lock (gate)
+        {
+            if (cameras.ContainsKey(id)) { capture.Dispose(); throw new InvalidOperationException($"A camera named '{id}' is already open."); }
+            cameras[id] = new Camera { Capture = capture };
+        }
     }
 
     public void Start(string id, int fps, Action<string>? onFrame)
@@ -131,7 +138,7 @@ public sealed class TxlVision : ITxlCameraBackend, ITxlVisionBackend
                         continue;
                     }
                     failures = 0;
-                    try { Put(id, mat); onFrame?.Invoke(id); } catch { /* a closed camera or a full frame store must not kill the loop */ }
+                    try { lock (camera.Publish) { if (token.IsCancellationRequested) { mat.Dispose(); return; } Put(id, mat); onFrame?.Invoke(id); } } catch { /* a closed camera or a full frame store must not kill the loop */ }
                     var wait = period - (clock.Elapsed - started);
                     if (wait > TimeSpan.Zero) { try { await Task.Delay(wait, token).ConfigureAwait(false); } catch (OperationCanceledException) { return; } }
                 }
@@ -144,6 +151,7 @@ public sealed class TxlVision : ITxlCameraBackend, ITxlVisionBackend
         CancellationTokenSource? cts; Task? loop;
         lock (camera.Lock) { cts = camera.Cts; loop = camera.Loop; camera.Cts = null; }
         cts?.Cancel();
+        lock (camera.Publish) { } // after this, the old loop cannot publish any more frames
         try { loop?.Wait(2000); } catch { /* cancelled */ }
         if (camera.State != "error") camera.State = "open";
         cts?.Dispose();
@@ -170,17 +178,19 @@ public sealed class TxlVision : ITxlCameraBackend, ITxlVisionBackend
         }, ct);
     }
 
+    private static VideoCaptureProperties Prop(string property) => property.ToLowerInvariant() switch
+    {
+        "width" => VideoCaptureProperties.FrameWidth, "height" => VideoCaptureProperties.FrameHeight, "fps" => VideoCaptureProperties.Fps,
+        "brightness" => VideoCaptureProperties.Brightness, "contrast" => VideoCaptureProperties.Contrast, "saturation" => VideoCaptureProperties.Saturation,
+        "exposure" => VideoCaptureProperties.Exposure, "gain" => VideoCaptureProperties.Gain, "focus" => VideoCaptureProperties.Focus,
+        "autofocus" => VideoCaptureProperties.AutoFocus, "autoexposure" => VideoCaptureProperties.AutoExposure,
+        _ => throw new InvalidOperationException($"Unknown camera property '{property}'.")
+    };
+
     public void SetProperty(string id, string property, double value)
     {
         var camera = Get(id);
-        var which = property.ToLowerInvariant() switch
-        {
-            "width" => VideoCaptureProperties.FrameWidth, "height" => VideoCaptureProperties.FrameHeight, "fps" => VideoCaptureProperties.Fps,
-            "brightness" => VideoCaptureProperties.Brightness, "contrast" => VideoCaptureProperties.Contrast, "saturation" => VideoCaptureProperties.Saturation,
-            "exposure" => VideoCaptureProperties.Exposure, "gain" => VideoCaptureProperties.Gain, "focus" => VideoCaptureProperties.Focus,
-            "autofocus" => VideoCaptureProperties.AutoFocus, "autoexposure" => VideoCaptureProperties.AutoExposure,
-            _ => throw new InvalidOperationException($"Unknown camera property '{property}'.")
-        };
+        var which = Prop(property);
         // DirectShow auto-exposure uses 0.75 for "on" and 0.25 for "off".
         if (which == VideoCaptureProperties.AutoExposure) value = value >= 0.5 ? 0.75 : 0.25;
         bool ok;

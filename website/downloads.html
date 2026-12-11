@@ -38,9 +38,9 @@
 
 <section class="section" style="border-top:0;padding-top:5px">
 <div class="release-card">
-<header><time datetime="2026-11-28">28 November 2026</time><span class="release-badge">v0.10.0 stable</span></header>
+<header><time datetime="2026-11-28">28 November 2026</time><span class="release-badge">v0.10.1 stable</span></header>
 <h2>Latest published release</h2>
-<p>TXL <a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.10.0">v0.10.0</a> adds async/await routines, background workers, TCP and UDP sockets, <code>txl --uninstall</code> and the YouTube error 153 fix. It is installed by the official installer or <code>txl --update</code>. Preview builds are for testing and are never selected by <code>txl --update</code>. See the <a href="/changelog.html">changelog</a> for the full list.</p>
+<p>TXL <a href="https://github.com/realTimexo/TXL-framework/releases/tag/v0.10.1">v0.10.1</a> adds async/await routines, background workers, TCP and UDP sockets, <code>txl --uninstall</code> and the YouTube error 153 fix. It is installed by the official installer or <code>txl --update</code>. Preview builds are for testing and are never selected by <code>txl --update</code>. See the <a href="/changelog.html">changelog</a> for the full list.</p>
 </div>
 <div data-release-feed aria-live="polite">
 <article class="release-card"><header><span>Published version and release details</span><a href="https://github.com/realTimexo/TXL-framework/releases">Open GitHub Releases ↗</a></header><p>Release notes and downloadable package assets are hosted in the TXL GitHub repository. If this list does not refresh, GitHub may be rate-limiting the browser; the release page always has the full list.</p></article>
@@ -100,7 +100,7 @@ dotnet run --project .\Compiler\Txl.Cli -- --build .\Examples\AsyncNetwork</code
 
 <h2 id="verify">Verify a release</h2>
 <p>The installer and the updater both refuse a package whose size or SHA-256 digest does not match what GitHub reports for the release asset, and the installer only accepts a download URL under the official release path of the repository. You can repeat the check by hand for any file you download:</p>
-<pre><code>Get-FileHash .\Txl.Cli.0.10.0.nupkg -Algorithm SHA256
+<pre><code>Get-FileHash .\Txl.Cli.0.10.1.nupkg -Algorithm SHA256
 # Compare the lowercase hex value with the sha256 digest shown next to
 # the asset on the GitHub release page.</code></pre>
 <ol class="step-list">

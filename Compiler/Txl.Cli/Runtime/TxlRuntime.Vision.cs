@@ -235,11 +235,11 @@ public sealed partial class TxlEngine
             }
             s.LastTicks = now; s.Count++;
             buffer = s.BufferSize;
-            if (buffer > 0) slot = (int)(s.BufferWrites++ % buffer);
+            if (buffer > 0) slot = (int)(s.BufferWrites % buffer);
         }
         if (slot >= 0)
         {
-            try { Vision.Execute("cvCopy", new[] { frameName, BufferName(s.Id, slot) }); } catch { /* the buffer must never stop the stream */ }
+            try { Vision.Execute("cvCopy", new[] { frameName, BufferName(s.Id, slot) }); lock (s.Lock) s.BufferWrites++; } catch { /* the buffer must never stop the stream */ }
         }
         var previous = Interlocked.Exchange(ref s.Next, new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously));
         previous.TrySetResult(true);
@@ -304,12 +304,18 @@ public sealed partial class TxlEngine
         var tries = 0;
         while (!ct.IsCancellationRequested)
         {
+            if (!s.Auto) { s.Reconnecting = false; return; }
             tries++;
             try
             {
                 try { Camera.Stop(s.Id); } catch { /* may already be stopped */ }
                 Camera.Close(s.Id);
                 Camera.Open(s.Id, s.Index, s.Width, s.Height, s.Fps);
+                if (ct.IsCancellationRequested || !camStates.TryGetValue(s.Id, out var current) || current != s)
+                {
+                    try { Camera.Close(s.Id); } catch { /* closed meanwhile */ }
+                    return;
+                }
                 if (s.StreamRequested) StartCameraStream(s);
                 s.Reconnecting = false;
                 lock (s.Lock) { s.StartedTicks = Stopwatch.GetTimestamp(); s.LastTicks = 0; }
@@ -360,10 +366,10 @@ public sealed partial class TxlEngine
     {
         var id = DeviceId(args, 0, "camera"); var s = OpenCamState(id);
         var on = ParseOnOff(host.ResolveValue(Arg(args, 1)), "camAuto");
-        s.Auto = on;
-        s.IntervalMs = OptionalIntArg(args, 2, "reconnect interval", s.IntervalMs, 50, 600_000);
-        s.MaxTries = OptionalIntArg(args, 3, "maximum tries", s.MaxTries, 0, 10_000);
-        s.StaleMs = OptionalIntArg(args, 4, "stale time", s.StaleMs, 100, 600_000);
+        var interval = OptionalIntArg(args, 2, "reconnect interval", s.IntervalMs, 50, 600_000);
+        var maxTries = OptionalIntArg(args, 3, "maximum tries", s.MaxTries, 0, 10_000);
+        var stale = OptionalIntArg(args, 4, "stale time", s.StaleMs, 100, 600_000);
+        (s.Auto, s.IntervalMs, s.MaxTries, s.StaleMs) = (on, interval, maxTries, stale);
         s.Failed = false;
         if (on) EnsureCameraWatch(s);
     }

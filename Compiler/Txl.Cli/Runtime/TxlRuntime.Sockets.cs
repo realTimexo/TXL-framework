@@ -71,6 +71,7 @@ internal sealed class TxlTcpConnection : IDisposable
                 if (newline >= 0)
                 {
                     var end = newline > 0 && data[newline - 1] == (byte)'\r' ? newline - 1 : newline;
+                    if (end > MaxMessageBytes) throw new InvalidOperationException($"A TCP line can be at most {MaxMessageBytes / 1024} KiB.");
                     var line = Encoding.UTF8.GetString(data, 0, end);
                     Buffer.BlockCopy(data, newline + 1, data, 0, length - newline - 1);
                     length -= newline + 1;
@@ -185,6 +186,13 @@ public sealed partial class TxlEngine
         if (r.Parameters.Count > maxParameters) throw new InvalidOperationException($"{what} handler '{routine}' can declare at most {maxParameters} parameter(s).");
     }
 
+    private static string? HandlerName(string value)
+    {
+        value = value.Trim();
+        if (value.EndsWith("()", StringComparison.Ordinal)) value = value[..^2].Trim();
+        return value.Length == 0 ? null : value;
+    }
+
     private static IPAddress BindAddress(string? scope)
         => string.Equals(scope, "lan", StringComparison.OrdinalIgnoreCase) ? IPAddress.Any : IPAddress.Loopback;
 
@@ -243,7 +251,7 @@ public sealed partial class TxlEngine
         var third = Arg(args, 2); var fourth = Arg(args, 3);
         string? handler = null; string? scope = null;
         if (third.Length > 0 && IsScope(third)) scope = third;
-        else { if (third.Length > 0) handler = third; if (fourth.Length > 0) scope = fourth; }
+        else { handler = HandlerName(third); if (fourth.Length > 0) scope = fourth; }
         StartTcpServer(id, port, handler, scope, null);
     }
 
@@ -262,14 +270,15 @@ public sealed partial class TxlEngine
             var value = args[i];
             if (value.Length == 0) continue;
             if (IsScope(value)) scope = value;
-            else if (i == 3 && !routines.ContainsKey(value)) password = host.ResolveValue(value);
-            else handler = value;
+            else if (i == 3 && !routines.ContainsKey(HandlerName(value) ?? "")) password = host.ResolveValue(value);
+            else handler = HandlerName(value);
         }
         X509Certificate2 certificate;
         try { certificate = X509CertificateLoader.LoadPkcs12FromFile(path, password); }
         catch (Exception e) when (e is System.Security.Cryptography.CryptographicException or IOException)
         { throw new InvalidOperationException($"Could not open the certificate '{file}': {e.Message} (check the password)."); }
-        StartTcpServer(id, port, handler, scope, certificate);
+        try { StartTcpServer(id, port, handler, scope, certificate); }
+        catch { certificate.Dispose(); throw; }
     }
 
     private void StartTcpServer(string id, int port, string? handler, string? scope, X509Certificate2? certificate)
@@ -278,9 +287,10 @@ public sealed partial class TxlEngine
         if (handler is not null) RequireHandler(handler, 2, certificate is null ? "tcpListen" : "tlsListen");
         EnsureHandleRoom(id);
         var listener = new TcpListener(BindAddress(scope), port);
-        listener.Start(64);
+        try { listener.Start(64); }
+        catch { listener.Stop(); throw; }
         var server = new TxlTcpServer { Id = id, Listener = listener, Cts = CancellationTokenSource.CreateLinkedTokenSource(appCts.Token), Certificate = certificate };
-        if (!tcpServers.TryAdd(id, server)) { server.Dispose(); throw new InvalidOperationException($"A socket named '{id}' already exists."); }
+        if (!tcpServers.TryAdd(id, server)) { server.Cts.Cancel(); listener.Stop(); throw new InvalidOperationException($"A socket named '{id}' already exists."); }
         _ = Task.Run(async () =>
         {
             var counter = 0;
@@ -291,22 +301,28 @@ public sealed partial class TxlEngine
                     var client = await listener.AcceptTcpClientAsync(server.Cts.Token).ConfigureAwait(false);
                     client.NoDelay = true;
                     var connId = id + "-" + (++counter).ToString(CultureInfo.InvariantCulture);
+                    // Reserve the slot before the (possibly slow) TLS handshake.
+                    if (Interlocked.Increment(ref pendingAccepts) + tcpConnections.Count + tcpServers.Count + udpSockets.Count > MaxSocketHandles)
+                    { Interlocked.Decrement(ref pendingAccepts); client.Dispose(); continue; }
                     _ = Task.Run(async () =>
                     {
                         TxlTcpConnection connection;
+                        SslStream? pending = null;
                         try
                         {
                             if (certificate is null) connection = new TxlTcpConnection(connId, client);
                             else
                             {
-                                var ssl = new SslStream(client.GetStream(), false);
+                                var ssl = pending = new SslStream(client.GetStream(), false);
                                 using var handshake = CancellationTokenSource.CreateLinkedTokenSource(server.Cts.Token); handshake.CancelAfter(10_000);
                                 await ssl.AuthenticateAsServerAsync(new SslServerAuthenticationOptions { ServerCertificate = certificate, EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 }, handshake.Token).ConfigureAwait(false);
                                 connection = new TxlTcpConnection(connId, client, ssl, true);
                             }
                         }
-                        catch (Exception) { client.Dispose(); return; } // failed handshakes are dropped quietly
-                        if (tcpConnections.Count + tcpServers.Count + udpSockets.Count >= MaxSocketHandles || !tcpConnections.TryAdd(connId, connection)) { connection.Dispose(); return; }
+                        catch (Exception) { pending?.Dispose(); client.Dispose(); Interlocked.Decrement(ref pendingAccepts); return; } // failed handshakes are dropped quietly
+                        var added = tcpConnections.TryAdd(connId, connection);
+                        Interlocked.Decrement(ref pendingAccepts);
+                        if (!added) { connection.Dispose(); return; }
                         if (handler is not null) StartHandler(handler, new[] { connId, connection.Remote });
                         else server.Accepted.Writer.TryWrite(connId);
                     });
@@ -325,7 +341,7 @@ public sealed partial class TxlEngine
         if (hostName.Length == 0) throw new InvalidOperationException("tlsConnect needs a host name.");
         var port = PortArg(args, 2, false);
         var insecure = args.Skip(3).Any(a => host.ResolveValue(a).Equals("insecure", StringComparison.OrdinalIgnoreCase));
-        var timeout = int.TryParse(Arg(args, 3), NumberStyles.Integer, CultureInfo.InvariantCulture, out var t) ? Math.Clamp(t, 1, 120_000) : 10_000;
+        var timeout = int.TryParse(host.ResolveValue(Arg(args, 3)), NumberStyles.Integer, CultureInfo.InvariantCulture, out var t) ? Math.Clamp(t, 1, 120_000) : 10_000;
         EnsureHandleRoom(id);
         var client = new TcpClient { NoDelay = true };
         try
@@ -334,11 +350,17 @@ public sealed partial class TxlEngine
             {
                 await client.ConnectAsync(hostName, port, token).ConfigureAwait(false);
                 var ssl = new SslStream(client.GetStream(), false, insecure ? (_, _, _, _) => true : null);
+                var owned = false;
+                try
+                {
                 try { await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = hostName, EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13 }, token).ConfigureAwait(false); }
                 catch (AuthenticationException e) { throw new InvalidOperationException($"TLS handshake with {hostName}:{port} failed: {e.Message}" + (insecure ? "" : " For a self-signed test server add `insecure` as the last argument.")); }
                 var connection = new TxlTcpConnection(id, client, ssl, true);
                 if (!tcpConnections.TryAdd(id, connection)) { connection.Dispose(); throw new InvalidOperationException($"A socket named '{id}' already exists."); }
+                owned = true;
                 return true;
+                }
+                finally { if (!owned) ssl.Dispose(); }
             }, ct, timeout, $"Connecting to {hostName}:{port}").ConfigureAwait(true);
         }
         catch { client.Dispose(); throw; }
@@ -409,7 +431,7 @@ public sealed partial class TxlEngine
         var third = Arg(args, 2); var fourth = Arg(args, 3);
         string? handler = null; string? scope = null;
         if (third.Length > 0 && IsScope(third)) scope = third;
-        else { if (third.Length > 0) handler = third; if (fourth.Length > 0) scope = fourth; }
+        else { handler = HandlerName(third); if (fourth.Length > 0) scope = fourth; }
         if (scope is not null && !IsScope(scope)) throw new InvalidOperationException("udpBind scope must be local (default) or lan.");
         if (handler is not null) RequireHandler(handler, 3, "udpBind");
         EnsureHandleRoom(id);
@@ -424,18 +446,19 @@ public sealed partial class TxlEngine
         var port = PortArg(args, 2, false);
         var bytes = Encoding.UTF8.GetBytes(host.ResolveValue(Arg(args, 3)));
         if (bytes.Length > 65_507) throw new InvalidOperationException("A UDP datagram can carry at most 65507 bytes.");
-        if (!udpSockets.TryGetValue(id, out var socket))
-        {
-            EnsureHandleRoom(id);
-            socket = StartUdp(id, new UdpClient(new IPEndPoint(IPAddress.Any, 0)), null);
-        }
-        IPAddress address;
-        if (!IPAddress.TryParse(hostName, out address!))
+        // Resolve first: a bad destination must not leave a socket behind.
+        if (!IPAddress.TryParse(hostName, out var address))
         {
             var found = await Dns.GetHostAddressesAsync(hostName, ct).ConfigureAwait(true);
             address = found.FirstOrDefault(a => a.AddressFamily == AddressFamily.InterNetwork) ?? throw new InvalidOperationException($"No IPv4 address found for '{hostName}'.");
         }
         if (address.AddressFamily != AddressFamily.InterNetwork) throw new InvalidOperationException("TXL UDP supports IPv4 addresses.");
+        if (!udpSockets.TryGetValue(id, out var socket))
+        {
+            EnsureHandleRoom(id);
+            // Talking to this PC only must not open a port on the network.
+            socket = StartUdp(id, new UdpClient(new IPEndPoint(IPAddress.IsLoopback(address) ? IPAddress.Loopback : IPAddress.Any, 0)), null);
+        }
         await socket.Client.SendAsync(bytes, bytes.Length, new IPEndPoint(address, port)).ConfigureAwait(true);
     }
 
