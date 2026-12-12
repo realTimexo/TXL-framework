@@ -40,3 +40,10 @@ Read this first when you continue work on this repo. Current version: **0.11.0**
 - Runtime/TxlRuntime.Game*.cs: portable engine and software renderer (tested on Linux, Tests/Txl.Tests/GameTests.cs).
 - RuntimeWindows/TxlGame.Windows.cs: WPF view, input, XInput, audio. Only copied when the project has a game.
 - Open: verify on Windows (`txl --preview Examples/SelfTest` and `Examples/Adventure`): WPF compile, scaling, focus, audio, controller, PNG sheets.
+
+## 0.12.0 follow-up (unverified on Windows, no WPF build on Linux)
+- Game: `TxlGameView` hooks `Window.PreviewKeyDown/Up` (keys work without focus), mouse via `TxlGame.Pointer` + `MenuHits` (filled in `DrawScreen`).
+- `WpfEmitter.CheckBoxTemplate()` replaces the theme template for all checkboxes (MakeCheckbox, RenderTodo).
+- SelfTest: `t_flag` for toggle; quoted `" world"` for append.
+- `npm/` = `txl-cli` launcher package (npm `txl` is taken by another project). Release workflow stamps the tag version into nupkg/npm, attaches `.bat`/`.ps1` always.
+- Open: verify on Windows (`txl --preview Examples/Adventure`, SelfTest, a page with checkboxes); add NuGet/npm/VSCE secrets.

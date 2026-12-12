@@ -1,17 +1,41 @@
-# TXL Syntax Support for VS Code
+# TXL Syntax Support
 
-Provides TXL syntax highlighting, snippets, contextual completions, hover help, formatting, and a native preview command.
+Everything you need to write **TXL (Timexo Language)** in VS Code: a tiny, line-based language that compiles to a native Windows app or a 2D game.
 
-## Preview
+[![Marketplace](https://img.shields.io/visual-studio-marketplace/v/Timexo.txl-language?label=Marketplace)](https://marketplace.visualstudio.com/items?itemName=Timexo.txl-language)
+[![Installs](https://img.shields.io/visual-studio-marketplace/i/Timexo.txl-language)](https://marketplace.visualstudio.com/items?itemName=Timexo.txl-language)
 
-Run **TXL: Preview Active Project** from the Command Palette while a `.txl` source file is active, or with a project folder open. The extension launches the existing `txl preview <project>` CLI command using the active TXL file's containing directory (or the workspace folder when no TXL file is active). The `txl` CLI must be installed and available on `PATH`; if it is missing, the extension reports that clearly. The preview is the CLI's native Windows WPF window, not an embedded VS Code preview. The CLI only knows build-time/source constructs; this extension does not present static constructs as live runtime state.
+```txl
+state = count:0
+text = Clicked ${count} times
+button = Add one -> math = add,${count},1,count
+```
 
-## Editor features
+## Features
+- **Syntax highlighting** for TXL, including HTML inside `html` / `embed` values and the game blocks.
+- **IntelliSense**: context-aware completions for styles, controls, actions and game commands. Type `!` in an empty file for a starter app.
+- **Hover help** for actions and properties.
+- **Snippets** for apps, async routines, workers, sockets, SQLite and games.
+- **Formatter** and bracket / indentation rules.
+- **TXL: Preview Active Project**: opens your app in a native window (needs the `txl` CLI).
+- **TXL File Icons** icon theme (optional, pick it in *File Icon Theme*).
 
-Completions are context-specific: style blocks suggest style properties, style value positions suggest valid values, and element/group positions suggest element or group starters. Text after `text =` is treated as content and does not offer TXL command completions. Font values include a broad set of Google Fonts family names. In a blank TXL file, type `!` and accept the starter completion to insert a useful app structure.
+## Install the compiler
+Windows, any of these:
 
-The TXL language icon is contributed by the extension. An optional **TXL File Icons** Explorer icon theme is also included, but VS Code's active file icon theme is user-controlled: users must explicitly select it in VS Code's File Icon Theme picker. Installing the extension does not change the user's theme selection.
+```
+npm install -g txl-cli
+dotnet tool install -g Txl.Cli
+```
 
-## Packaging
+Or use the installer from the [releases page](https://github.com/realTimexo/TXL-framework/releases) (`TXLInstaller.bat`).
 
-The release workflow uses Node 22 and `@vscode/vsce` 4.1.1 (`npm ci`, then `npx vsce package --no-dependencies`). On 2026-11-21, `npm audit` reported two moderate upstream advisories in the VSIX packaging tool's transitive `minimatch` dependency and no high or critical findings. These packages are build-time tooling and are not bundled into the VSIX. Recheck the audit when updating the packer; npm's suggested forced major downgrade should not be applied without retesting the release workflow.
+## Quick start
+1. Create `main.txl` and an `info.json` (see the [docs](https://txl.wuaze.com)).
+2. Press **Ctrl+Shift+P** and run **TXL: Preview Active Project**.
+3. Build with `txl --build`.
+
+## Links
+[Website](https://txl.wuaze.com) · [GitHub](https://github.com/realTimexo/TXL-framework) · [Report an issue](https://github.com/realTimexo/TXL-framework/issues) · [Marketplace](https://marketplace.visualstudio.com/items?itemName=Timexo.txl-language)
+
+MIT licensed. No telemetry.

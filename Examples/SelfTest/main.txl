@@ -24,6 +24,7 @@ state = summary:Not run yet
 state = passed:0
 state = failed:0
 state = running:false
+state = t_flag:false
 
 state = t_a:
 state = t_list:[]
@@ -66,13 +67,14 @@ async = crash(name, message) (
 async = testState() (
   try (
     set = t_a,hello
-    append = t_a, world
+    append = t_a," world"
     await = expect(set and append, ${t_a}, hello world)
     math = add,2,3,t_count
     await = expect(math add, ${t_count}, 5)
-    toggle = running
-    await = expect(toggle, ${running}, true)
-    toggle = running
+    toggle = t_flag
+    await = expect(toggle, ${t_flag}, true)
+    toggle = t_flag
+    await = expect(toggle twice, ${t_flag}, false)
   ) catch = m (
     await = crash(state, ${m})
   )

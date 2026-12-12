@@ -44,10 +44,72 @@ public sealed class TxlGameView : Border, ITxlGameHost
         Focusable = true;
         FocusVisualStyle = null;
         MinWidth = Math.Min(320, Game.ViewWidth); MinHeight = Math.Min(180, Game.ViewHeight);
-        Loaded += (_, _) => { Start(); Focus(); Keyboard.Focus(this); };
-        Unloaded += (_, _) => Stop();
-        MouseDown += (_, _) => { Focus(); Keyboard.Focus(this); };
+        Loaded += (_, _) => { Start(); Focus(); Keyboard.Focus(this); HookWindow(); Dispatcher.BeginInvoke(new Action(() => { Focus(); Keyboard.Focus(this); }), System.Windows.Threading.DispatcherPriority.ApplicationIdle); };
+        Unloaded += (_, _) => { Stop(); UnhookWindow(); };
+        MouseDown += (_, e) => { Focus(); Keyboard.Focus(this); PointerDown(e); };
+        MouseMove += (_, e) => PointerMoved(e);
         LostKeyboardFocus += (_, _) => input.Clear();
+    }
+
+    // Keys work as soon as the window is active, even if a button or the page has the keyboard focus.
+    private Window? hooked;
+    private readonly List<TxlButton> release = new();
+
+    private void HookWindow()
+    {
+        if (hooked is not null || Window.GetWindow(this) is not { } window) return;
+        hooked = window;
+        window.PreviewKeyDown += WindowKey;
+        window.PreviewKeyUp += WindowKey;
+        window.Deactivated += WindowDeactivated;
+    }
+
+    private void UnhookWindow()
+    {
+        if (hooked is null) return;
+        hooked.PreviewKeyDown -= WindowKey;
+        hooked.PreviewKeyUp -= WindowKey;
+        hooked.Deactivated -= WindowDeactivated;
+        hooked = null;
+    }
+
+    private void WindowDeactivated(object? sender, EventArgs e) => input.Clear();
+
+    private void WindowKey(object sender, KeyEventArgs e)
+    {
+        if (!running || !IsVisible) return;
+        if (Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) return;
+        var key = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (Map(key) is not { } button) return;
+        input.Set(button, e.IsDown);
+        e.Handled = true;
+    }
+
+    private bool ToGame(MouseEventArgs e, out double gx, out double gy)
+    {
+        var p = e.GetPosition(image);
+        double aw = image.ActualWidth, ah = image.ActualHeight;
+        gx = gy = 0;
+        if (aw <= 0 || ah <= 0) return false;
+        var scale = Math.Min(aw / surface.Width, ah / surface.Height);
+        gx = (p.X - (aw - surface.Width * scale) / 2) / scale;
+        gy = (p.Y - (ah - surface.Height * scale) / 2) / scale;
+        return gx >= 0 && gy >= 0 && gx < surface.Width && gy < surface.Height;
+    }
+
+    private void PointerMoved(MouseEventArgs e)
+    {
+        if (ToGame(e, out var x, out var y)) Game.Pointer(x, y, false);
+    }
+
+    /// <summary>Mouse: click menu rows and dialogue; in the world left click = talk/open, right click = attack.</summary>
+    private void PointerDown(MouseButtonEventArgs e)
+    {
+        if (!ToGame(e, out var x, out var y)) return;
+        if (Game.Pointer(x, y, e.ChangedButton == MouseButton.Left)) return;
+        var button = e.ChangedButton == MouseButton.Right ? TxlButton.Attack : TxlButton.Interact;
+        input.Set(button, true);
+        release.Add(button);
     }
 
     private void Start()
@@ -78,6 +140,7 @@ public sealed class TxlGameView : Border, ITxlGameHost
         {
             PollController();
             if (!Paused) Game.Update(input, delta);
+            if (release.Count > 0) { foreach (var button in release) input.Set(button, false); release.Clear(); }
             Game.Render(surface);
             bitmap.WritePixels(new Int32Rect(0, 0, surface.Width, surface.Height), surface.Pixels, surface.Width * 4, 0);
         }
@@ -90,7 +153,7 @@ public sealed class TxlGameView : Border, ITxlGameHost
     private static TxlButton? Map(Key key) => key switch
     {
         Key.Left or Key.A => TxlButton.Left, Key.Right or Key.D => TxlButton.Right, Key.Up or Key.W => TxlButton.Up, Key.Down or Key.S => TxlButton.Down,
-        Key.J or Key.X or Key.LeftCtrl => TxlButton.Attack, Key.E or Key.Enter => TxlButton.Interact, Key.LeftShift or Key.RightShift => TxlButton.Run,
+        Key.J or Key.X or Key.LeftCtrl => TxlButton.Attack, Key.E or Key.Enter or Key.Z => TxlButton.Interact, Key.LeftShift or Key.RightShift => TxlButton.Run,
         Key.Space => TxlButton.Jump, Key.I or Key.Tab => TxlButton.Inventory, Key.Escape or Key.P => TxlButton.Pause,
         Key.D1 or Key.K => TxlButton.Ability1, Key.D2 or Key.L => TxlButton.Ability2, Key.D3 => TxlButton.Ability3,
         _ => null
