@@ -12,6 +12,10 @@ permissions:
 jobs:
   release:
     runs-on: windows-latest
+    env:
+      NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+      NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+      VSCE_PAT: ${{ secrets.VSCE_PAT }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -24,20 +28,23 @@ jobs:
         shell: pwsh
         run: |
           $version = (Select-String -Path Compiler/Txl.Cli/Txl.Cli.csproj -Pattern '<PackageVersion>([^<]+)</PackageVersion>').Matches[0].Groups[1].Value
-          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Tag $env:GITHUB_REF_NAME must match project package version v$version" }
+          $tagVersion = $env:GITHUB_REF_NAME.TrimStart('v')
+          $base = $tagVersion.Split('-')[0]
+          if ($base -ne $version) { throw "Tag $env:GITHUB_REF_NAME must start with v$version (a suffix like -beta.1 marks a prerelease)" }
           $extensionVersion = (Get-Content VSCodeExtension/package.json -Raw | ConvertFrom-Json).version
-          if ($extensionVersion -ne $version) { throw "VS Code extension version $extensionVersion must match CLI package version $version" }
+          if ($extensionVersion -ne $version) { throw "VS Code extension version $extensionVersion must match CLI version $version" }
+          "TXL_VERSION=$tagVersion" | Out-File -FilePath $env:GITHUB_ENV -Append
       - name: Build and run tests
         run: |
           dotnet build TXL.slnx --configuration Release
           dotnet run --project Tests/Txl.Tests/Txl.Tests.csproj --configuration Release --no-build
       - name: Pack global CLI tool
-        run: dotnet pack Compiler/Txl.Cli/Txl.Cli.csproj --configuration Release --output artifacts
+        run: dotnet pack Compiler/Txl.Cli/Txl.Cli.csproj --configuration Release --output artifacts -p:Version=$env:TXL_VERSION -p:PackageVersion=$env:TXL_VERSION
       - name: Package VS Code extension
         working-directory: VSCodeExtension
         run: |
           npm ci
-          npx vsce package --no-dependencies --out ../artifacts/txl-language-${{ github.ref_name }}.vsix
+          npx vsce package --no-dependencies ${{ contains(github.ref_name, '-') && '--pre-release' || '' }} --out ../artifacts/txl-language-${{ github.ref_name }}.vsix
       - name: Build AllFeatures Windows app
         run: dotnet run --project Compiler/Txl.Cli/Txl.Cli.csproj --configuration Release --no-build -- --build Examples/AllFeatures
       - name: Zip AllFeatures distribution
@@ -53,14 +60,18 @@ jobs:
         run: |
           Compress-Archive -Path Examples/PageNavigation/dist/TXL_Page_Navigation_Demo -DestinationPath artifacts/TXL-PageNavigation-${{ github.ref_name }}-win-x64.zip -CompressionLevel Optimal
           git archive --format=zip --prefix=TXL-PageNavigation/ --output=artifacts/TXL-PageNavigation-source-${{ github.ref_name }}.zip $env:GITHUB_REF_NAME Examples/PageNavigation
-      - name: Stage versioned PowerShell installer
-        if: ${{ !contains(github.ref_name, '-') }}
+      - name: Stage installers (stable and prerelease)
         shell: pwsh
-        run: Copy-Item Installer/install.ps1 artifacts/install-txl-${{ github.ref_name }}.ps1
-      - name: Stage Windows batch installer
-        if: ${{ !contains(github.ref_name, '-') }}
+        run: |
+          Copy-Item Installer/install.ps1 artifacts/install-txl-${{ github.ref_name }}.ps1
+          Copy-Item Installer/TXLInstaller.bat artifacts/TXLInstaller-${{ github.ref_name }}.bat
+          Copy-Item Installer/TXLInstaller.bat artifacts/TXLInstaller.bat
+      - name: Pack npm launcher
+        working-directory: npm
         shell: pwsh
-        run: Copy-Item Installer/TXLInstaller.bat artifacts/TXLInstaller-${{ github.ref_name }}.bat
+        run: |
+          npm version $env:TXL_VERSION --no-git-tag-version --allow-same-version
+          npm pack --pack-destination ../artifacts
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -72,3 +83,18 @@ jobs:
             artifacts/*.zip
             artifacts/*.ps1
             artifacts/*.bat
+            artifacts/*.tgz
+
+      - name: Publish to NuGet (needs secret NUGET_API_KEY)
+        if: ${{ env.NUGET_API_KEY != '' }}
+        run: dotnet nuget push artifacts/Txl.Cli.${{ env.TXL_VERSION }}.nupkg --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+      - name: Publish to npm (needs secret NPM_TOKEN)
+        if: ${{ env.NPM_TOKEN != '' }}
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        working-directory: npm
+        run: npm publish --access public ${{ contains(github.ref_name, '-') && '--tag next' || '' }}
+      - name: Publish VS Code extension (needs secret VSCE_PAT)
+        if: ${{ env.VSCE_PAT != '' }}
+        working-directory: VSCodeExtension
+        run: npx vsce publish --no-dependencies ${{ contains(github.ref_name, '-') && '--pre-release' || '' }}

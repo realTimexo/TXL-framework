@@ -1,4 +1,6 @@
+param([switch]$Prerelease)
 $ErrorActionPreference = 'Stop'
+if ($env:TXL_PRERELEASE -eq '1') { $Prerelease = $true }
 $repository = 'realTimexo/TXL-framework'
 $installRoot = Join-Path $env:USERPROFILE '.dotnet'
 $toolRoot = Join-Path $env:USERPROFILE '.dotnet\tools'
@@ -29,10 +31,15 @@ $env:DOTNET_ROOT = $installRoot
 $env:PATH = "$installRoot;$toolRoot;$env:PATH"
 
 Write-Host 'Looking up the latest TXL compiler release...' -ForegroundColor Cyan
-$release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases/latest" -Headers @{ 'User-Agent' = 'TXL-Installer' }
+$headers = @{ 'User-Agent' = 'TXL-Installer' }
+if ($Prerelease) {
+    Write-Host 'Prerelease mode: installing the newest release, including prereleases.' -ForegroundColor Yellow
+    $release = (Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases?per_page=10" -Headers $headers | Where-Object { -not $_.draft } | Select-Object -First 1)
+}
+else { $release = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/releases/latest" -Headers $headers }
 $tag = [string]$release.tag_name
-$tagMatch = [regex]::Match($tag, '^v(?<version>\d+\.\d+\.\d+)$')
-if (-not $tagMatch.Success) { throw "The GitHub release tag '$tag' is not a stable semantic version." }
+$tagMatch = [regex]::Match($tag, '^v(?<version>\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$')
+if (-not $tagMatch.Success) { throw "The GitHub release tag '$tag' is not a semantic version." }
 $version = $tagMatch.Groups['version'].Value
 $packageName = "Txl.Cli.$version.nupkg"
 $asset = $release.assets | Where-Object { $_.name -eq $packageName } | Select-Object -First 1

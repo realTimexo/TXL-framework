@@ -4,6 +4,15 @@ Notable changes to TXL are recorded here. Versions follow semantic versioning wh
 
 ## [0.12.0]
 
+### Fixed / improved in 0.12.0 (prerelease)
+- Games: keys now work as soon as the window is active (no click-to-focus needed), menus and dialogue can be used with the mouse (hover + click), left click = talk/open, right click = attack, `Z` also confirms.
+- Checkboxes: new own template, so the tick shows on click and stays visible without hovering, in every theme.
+- `Examples/SelfTest`: fixed two wrong tests (`toggle` used the runner's own `running` state; `append` needs a quoted value to keep a leading space: `append = t_a," world"`).
+- Releases: the Windows batch installer is attached to every release (also prereleases) as `TXLInstaller.bat`; `TXLInstaller.bat prerelease` / `install.ps1 -Prerelease` install the newest prerelease.
+- Tags like `v0.12.0-beta.1` are prereleases; the package version follows the tag.
+- Install with `npm install -g txl-cli` (installs the .NET tool) or `dotnet tool install -g Txl.Cli`. The release workflow can publish to NuGet, npm and the VS Code Marketplace when the secrets `NUGET_API_KEY`, `NPM_TOKEN`, `VSCE_PAT` exist.
+- VS Code extension **TXL Syntax Support**: new description, keywords, categories, README and changelog; Marketplace: https://marketplace.visualstudio.com/items?itemName=Timexo.txl-language
+
 ### Added in 0.12.0
 - 2D games: `game`, `map`, `tile`, `player`/`npc`/`enemy`, `item`, `quest`, `dialogue`, `chest`, `trigger`, `menu`, `ability`, `effect`, `sound` blocks and the `canvas` element. See `Documentation/GAME.md` and `Examples/Adventure`.
 - Tiled (.tmj) map import, save slots, controller support, lighting, day/night, weather and particles.

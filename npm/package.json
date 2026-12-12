@@ -1,0 +1,42 @@
+{
+  "name": "txl-cli",
+  "version": "0.12.0",
+  "description": "Installs and runs the TXL (Timexo Language) compiler: build native Windows apps and 2D games from simple .txl files.",
+  "bin": {
+    "txl": "bin/txl.js"
+  },
+  "scripts": {
+    "postinstall": "node install.js"
+  },
+  "files": [
+    "bin",
+    "install.js",
+    "README.md"
+  ],
+  "os": [
+    "win32"
+  ],
+  "engines": {
+    "node": ">=16"
+  },
+  "license": "MIT",
+  "homepage": "https://txl.wuaze.com",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/realTimexo/TXL-framework.git",
+    "directory": "npm"
+  },
+  "bugs": {
+    "url": "https://github.com/realTimexo/TXL-framework/issues"
+  },
+  "keywords": [
+    "txl",
+    "timexo",
+    "wpf",
+    "windows",
+    "compiler",
+    "game",
+    "dsl",
+    "cli"
+  ]
+}
