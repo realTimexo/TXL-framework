@@ -20,6 +20,8 @@ TXL can also build complete 2D games (tile maps, characters, quests, combat, sav
 
 ## Install and build
 
+Quick install: `npm install -g txl-cli` or `dotnet tool install -g Txl.Cli` (needs the .NET 9 SDK). VS Code: [TXL Syntax Support](https://marketplace.visualstudio.com/items?itemName=Timexo.txl-language) on the Marketplace.
+
 The Windows installer sets up the .NET 9 SDK in your user profile when needed, installs the latest TXL compiler as a per-user .NET global tool, and adds the tool directory to your user PATH. It does not require administrator rights. “Global” means available to your Windows user from any terminal, not installed machine-wide.
 
 ```powershell

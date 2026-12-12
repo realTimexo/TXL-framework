@@ -508,12 +508,34 @@ public sealed partial class TxlGame
         if (screen.Title.Length > 0) { s.Text(screen.Title, x + 10, line, 0xFFF5D76E); line += 14; }
         foreach (var part in text) { s.Text(part, x + 10, line, 0xFFFFFFFF); line += 10; }
         var from = Math.Clamp(screen.Selected - visible + 1, 0, Math.Max(0, screen.Options.Count - visible));
+        MenuHits.Clear();
         for (var i = from; i < from + visible; i++)
         {
             var selected = i == screen.Selected;
+            MenuHits.Add((x, line, width, 12, i));
             s.Text((selected ? "> " : "  ") + screen.Options[i].Label, x + 10, line + 2, selected ? 0xFF8FE3FF : 0xFFC8C8D8);
             line += 12;
         }
-        if (screen.Dialogue && screen.Options.Count == 0) s.Text("[E]", x + width - 24, y + height - 11, 0xFF9090A0);
+        if (screen.Dialogue && screen.Options.Count == 0) s.Text("[E] / click", x + width - 60, y + height - 11, 0xFF9090A0);
+        else if (screen.Options.Count > 0 && !screen.Dialogue) s.Text("Up/Down + Enter, or click", x + 10, y + height + 6, 0xFF9090A0);
+    }
+
+    /// <summary>Menu rows drawn last frame (game pixels), so the mouse can hover and click them.</summary>
+    public readonly List<(int X, int Y, int W, int H, int Index)> MenuHits = new();
+
+    /// <summary>Mouse/touch in game pixels. Returns true when a menu or dialogue used it.</summary>
+    public bool Pointer(double gx, double gy, bool click)
+    {
+        var screen = Screen;
+        if (screen is null) { MenuHits.Clear(); return false; }
+        foreach (var hit in MenuHits)
+        {
+            if (gx < hit.X || gx >= hit.X + hit.W || gy < hit.Y || gy >= hit.Y + hit.H) continue;
+            screen.Selected = hit.Index;
+            if (click && hit.Index < screen.Options.Count) screen.Options[hit.Index].Choose();
+            return true;
+        }
+        if (click && screen.Options.Count == 0) { if (screen.Next is not null) screen.Next(); else Screen = null; return true; }
+        return click;
     }
 }

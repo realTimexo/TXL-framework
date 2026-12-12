@@ -1,13 +1,14 @@
 {
   "name": "txl-language",
   "displayName": "TXL Syntax Support",
-  "description": "Syntax highlighting, snippets, completions, hover help and live preview for TXL (Timexo Language) - including the 2D game system.",
+  "description": "Syntax highlighting, snippets, IntelliSense, hover help, formatting and native live preview for TXL (Timexo Language) - build Windows apps and 2D games with simple .txl files.",
   "icon": "icons/txl-language.png",
   "version": "0.12.0",
   "publisher": "timexo",
   "repository": {
     "type": "git",
-    "url": "https://github.com/realTimexo/TXL-framework.git"
+    "url": "https://github.com/realTimexo/TXL-framework.git",
+    "directory": "VSCodeExtension"
   },
   "engines": {
     "vscode": "^1.85.0"
@@ -15,7 +16,8 @@
   "categories": [
     "Programming Languages",
     "Snippets",
-    "Formatters"
+    "Formatters",
+    "Other"
   ],
   "activationEvents": [
     "onLanguage:txl"
@@ -82,13 +84,29 @@
   "keywords": [
     "txl",
     "timexo",
+    "timexo language",
+    "txl language",
     "wpf",
     "windows",
+    "desktop app",
+    "gui",
     "game",
-    "2d",
+    "2d game",
+    "rpg",
+    "game engine",
+    "dsl",
+    "low-code",
     "syntax",
+    "syntax highlighting",
     "highlighting",
-    "snippets"
+    "snippets",
+    "intellisense",
+    "autocomplete",
+    "formatter",
+    "preview",
+    "dotnet",
+    ".net",
+    "compiler"
   ],
   "galleryBanner": {
     "color": "#1e1e2e",
@@ -98,5 +116,28 @@
   "homepage": "https://txl.wuaze.com",
   "bugs": {
     "url": "https://github.com/realTimexo/TXL-framework/issues"
+  },
+  "preview": false,
+  "qna": "marketplace",
+  "sponsor": {
+    "url": "https://txl.wuaze.com"
+  },
+  "badges": [
+    {
+      "url": "https://img.shields.io/github/v/release/realTimexo/TXL-framework?include_prereleases&label=release",
+      "href": "https://github.com/realTimexo/TXL-framework/releases",
+      "description": "Latest release"
+    }
+  ],
+  "markdown": "github",
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Preview runs the txl CLI, which compiles and starts the project. Only preview projects you trust."
+    },
+    "virtualWorkspaces": {
+      "supported": "limited",
+      "description": "Highlighting and snippets work everywhere; Preview needs a local folder."
+    }
   }
 }

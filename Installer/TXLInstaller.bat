@@ -31,6 +31,7 @@ cls
 set "REPO_URL=https://raw.githubusercontent.com/realTimexo/TXL-framework/main/Installer/install.ps1"
 set "DOTNET_SCRIPT_URL=https://dot.net/v1/dotnet-install.ps1"
 set "INSTALLER_SCRIPT=%TEMP%\install-txl-%RANDOM%.ps1"
+if /i "%~1"=="prerelease" set "TXL_PRERELEASE=1"
 set "DOTNET_SCRIPT=%TEMP%\dotnet-install-txl.ps1"
 set "DOTNET_DIR=%USERPROFILE%\.dotnet"
 set "TOOLS_DIR=%USERPROFILE%\.dotnet\tools"
