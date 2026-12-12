@@ -18,6 +18,8 @@ if (dotnet.error || dotnet.status !== 0 || !/^9\./m.test(dotnet.stdout || '')) {
 }
 const installed = quiet('dotnet', ['tool', 'list', '-g']);
 const has = /^txl\.cli\s/im.test(installed.stdout || '');
-const result = run('dotnet', ['tool', has ? 'update' : 'install', '-g', 'Txl.Cli']);
+// Install the exact version this npm package was released with (works for prereleases too).
+const version = require('./package.json').version;
+const result = run('dotnet', ['tool', has ? 'update' : 'install', '-g', 'Txl.Cli', '--version', version]);
 if (result.status !== 0) console.log('\nCould not install Txl.Cli automatically. Run:  dotnet tool install -g Txl.Cli');
 else console.log('\nTXL is ready. Open a new terminal and run:  txl --help   (tool folder: ' + toolDir + ')');
